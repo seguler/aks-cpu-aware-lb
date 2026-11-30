@@ -213,7 +213,13 @@ func work() {
 	}
 }
 
+func identifier(kind, value string) string {
+	hash := sha256.Sum256([]byte(kind + ":" + value))
+	return fmt.Sprintf("%s-%x", kind, hash[:16])
+}
+
 func handler(s *state, token, name, pod string) http.Handler {
+	nodeID, podID := identifier("node", name), identifier("pod", pod)
 	slots := make(chan struct{}, 32)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -250,7 +256,7 @@ func handler(s *state, token, name, pod string) http.Handler {
 			RPS         float64 `json:"rps"`
 			EPS         float64 `json:"eps"`
 			ORCAEmitted bool    `json:"orcaEmitted"`
-		}{m, name, pod, rps, eps, header != ""}); err != nil {
+		}{m, nodeID, podID, rps, eps, header != ""}); err != nil {
 			log.Print("response write failed")
 		}
 	})

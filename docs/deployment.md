@@ -6,6 +6,16 @@ in [Permissions and authentication](permissions.md).
 
 ## Before you start
 
+### Preview registration checklist
+
+- `Microsoft.ContainerService/ManagedGatewayAPIPreview`: **Registered**.
+- `Microsoft.ContainerService/ApplicationLoadBalancerPreview`: **Registered**.
+- Providers: `Microsoft.ContainerService`, `Microsoft.Network`,
+  `Microsoft.NetworkFunction`, `Microsoft.ServiceNetworking`, `Microsoft.Compute`.
+
+Inspect with the commands below. Register missing shared settings only with
+subscription-owner approval; deployment and cleanup never change them.
+
 - A disposable Azure environment and permission to create AKS and networking.
   The default uses a **public, digest-pinned image of this sample's backend**:
   no ACR, image credentials, image build or caller-created image-pull grants.
@@ -15,7 +25,7 @@ in [Permissions and authentication](permissions.md).
   include role-assignment writes. Provider/preview registration needs subscription
   permissions. Actual Azure/Kubernetes failures are reported, followed by scoped cleanup.
 - **Linux + Bash 4+**, current Azure CLI with `aks-preview` and `alb` extensions,
-  `jq`, `kubectl` and `kubelogin`; **Go 1.26+** for the benchmark. Docker is
+  `jq`, `kubectl`, `kubelogin`, `openssl`, `curl` and Python 3; **Go 1.26+** for the benchmark. Docker is
   unnecessary: the verified backend image is prebuilt. Azure Cloud Shell Bash or an authenticated
   Linux/WSL terminal works. Sign in with `az login`; never commit credentials.
   Automatic installer discovery uses **Python 3** (standard library).
@@ -250,14 +260,62 @@ expiration**, then uses native equal-weight fallback; recovered metrics need a
 sample does not claim perfect synchronization. The gateway **strips ORCA** from
 client responses, so JSON includes timestamp, CPU, rates and `orcaEmitted`.
 
-Only fixed-cost `/work` is routed publicly. It requires a random bearer token
+Only fixed-cost `/work` is routed publicly over **HTTPS/443**; no HTTP listener
+or redirect is installed. A fresh two-day self-signed certificate is created for
+each deployment. The TLS key exists only in a private temporary directory and
+the `gateway-tls` Kubernetes Secret, never in Git, `out/` or logs; the directory
+is removed on exit. A bootstrap certificate avoids a Gateway/hostname dependency
+cycle, then is replaced with a certificate whose SAN matches the assigned FQDN.
+The script waits for verified TLS before declaring readiness. Only the public
+certificate is saved to `out/gateway-ca.crt`; `scripts/benchmark.sh` passes it as
+`-ca-file` (override its path with `CA_FILE`). The Go client validates hostname
+and chain and refuses redirects. It refuses cleartext HTTP unless
+`-insecure-demo` is explicitly selected for an isolated local harness; that flag
+never disables HTTPS verification. AGC terminates TLS; traffic from AGC to pods
+remains HTTP inside the VNet.
+
+The managed association subnet gets a dedicated sample NSG **before** the AGC
+association is created: allow your public IPv4 `/32` on 443, retain the
+AzureLoadBalancer health path, deny other sources on 80/443, and leave outbound
+defaults untouched. Set `OPERATOR_IPV4` explicitly for your egress/NAT address;
+otherwise `curl -4 https://api.ipify.org` discovers it (that service sees your
+public source address). Run the benchmark from the same egress IP. This relies
+on the [documented NSG enforcement for associations created on/after April 23, 2026](https://learn.microsoft.com/azure/application-gateway/for-containers/application-gateway-for-containers-components#network-security-groups-on-the-association-subnet);
+older associations always allow 80/443 and are not an equivalent security boundary.
+The script refuses to replace an unexpected existing association NSG.
+AGC also supports [WAF policies](https://learn.microsoft.com/azure/application-gateway/for-containers/how-to-waf-gateway-api);
+they are not needed for this source-IP restriction, and add policy/identity/cost setup.
+
+The backend requires a random bearer token
 created in a Kubernetes Secret, never printed or passed on the command line.
-Concurrency is bounded at 32 per backend; overload returns 503. No public CPU-load
-control. **HTTP is demo-only**: bearer authentication is not confidential over
-cleartext. Use short disposable tests from a trusted network; add HTTPS, network
-restrictions/WAF and proper identity before exposing real workloads.
+Secrets are created without client-side apply's last-applied annotation.
+Node/pod response IDs are stable, domain-separated SHA-256 hashes rather than raw
+names (hashing is pseudonymization, not protection against guessing known names).
+Concurrency is bounded at **32 in-flight requests per pod**; additional authorized
+requests immediately return **503** to bound CPU work/queueing rather than growing
+an unbounded backlog. To tune the sample, change the channel capacity in
+`handler` in `cmd/backend/main.go`, rebuild/publish and pin your image; keep it
+identical across both benchmark modes and report the new bound.
+No public CPU-load control. Use short disposable tests; use managed certificates,
+proper identity and appropriate WAF/network controls before exposing real workloads.
 No backend CPU limit is set to reveal VM capacity; don't copy that setting blindly
 into a shared production cluster.
+
+### Rotate benchmark credentials
+
+The token is unique per deployment. Rotate it between benchmark runs (this
+restarts the two backends and resets their rate warmup):
+
+```bash
+export DEMO_TOKEN="$(openssl rand -hex 32)"
+kubectl get secret demo-auth -n cpu-aware -o json |
+  jq '.data.token = (env.DEMO_TOKEN | @base64)' | kubectl replace -f -
+unset DEMO_TOKEN
+kubectl rollout restart daemonset/backend -n cpu-aware
+kubectl rollout status daemonset/backend -n cpu-aware --timeout=300s
+```
+
+Do not print Secret JSON, shell-trace these commands or put tokens in CLI arguments.
 
 ## Troubleshooting and cleanup
 

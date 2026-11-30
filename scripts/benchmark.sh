@@ -32,7 +32,9 @@ if (( SECONDS_PER_PHASE < 10 || SECONDS_PER_PHASE > 300 || CONCURRENCY < 1 || CO
 fi
 kc() { kubectl --kubeconfig "$KUBECONFIG" "$@"; }
 url="$(kc get gateway demo -n cpu-aware -o json | jq -er '.status.addresses[0].value')"
-url="http://$url/work"
+url="https://$url/work"
+CA_FILE="${CA_FILE:-$ROOT/out/gateway-ca.crt}"
+[[ -s "$CA_FILE" ]] || { echo "Missing trusted Gateway certificate: set CA_FILE." >&2; exit 2; }
 DEMO_TOKEN="$(kc get secret demo-auth -n cpu-aware -o json | jq -er '.data.token | @base64d')"
 export DEMO_TOKEN
 restore_policy() {
@@ -74,7 +76,7 @@ for level in "${concurrency_levels[@]}"; do
             wait_policy
             file="$ROOT/results/$mode-$trial.json"
             if (( ${#concurrency_levels[@]} > 1 )); then file="$ROOT/results/$mode-$trial-c$CONCURRENCY.json"; fi
-            "$ROOT/out/bench" -url "$url" -mode "$mode" -duration "${SECONDS_PER_PHASE}s" \
+            "$ROOT/out/bench" -url "$url" -ca-file "$CA_FILE" -mode "$mode" -duration "${SECONDS_PER_PHASE}s" \
                 -warmup 60s -concurrency "$CONCURRENCY" >"$file"
             if jq -e '.errors > 0' "$file" >/dev/null; then
                 echo "Requests failed in this phase; inspect counts before claiming routing/performance improvement." >&2

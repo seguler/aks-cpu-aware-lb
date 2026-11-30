@@ -7,6 +7,10 @@ native ORCA load-aware routing: no custom weight controller or monitoring stack.
 One Service selects one backend pod per demo node; L7 routes to **pod endpoints
 on the VMs**, not directly to VMSS instances.
 
+**Prerequisites:** Linux/Bash, `az`, `kubectl`/`kubelogin`, `openssl`, `curl`, `jq`,
+Python 3, and Go 1.26+ for benchmarking. Check the
+[preview registration checklist](docs/deployment.md#preview-registration-checklist).
+
 ```mermaid
 flowchart LR
     C[Client] --> G[Application Gateway for Containers]
@@ -49,7 +53,8 @@ RPS (2.70x)** with no errors in either mode.
 | 32 | 1426.7 / 1259.6 | 43 (0.21%) / 4 (0.009%) |
 | 64 | 1357.3 / 1371.4 | 6925 (10.64%) / 1971 (3.12%) |
 
-RPS aggregates three phases; p99 is the median of their percentiles. At the highest
+RPS aggregates three phases; historical p99 includes failed requests and is the
+median of per-phase percentiles (new runs measure success latency only). At the highest
 tested load the gain was **5.2%**, both modes had errors, and p99 did not improve:
 this is not an error-free maximum-capacity claim. [All 18 phases and caveats](docs/benchmark.md).
 An earlier D2s_v5/D4s_v5 test shifted the larger node's share from **50.07% to
@@ -68,8 +73,9 @@ export RESOURCE_GROUP="cpu-lb-demo-$(date +%Y%m%d%H%M%S)"
 export LOCATION=westus2
 export KUBERNETES_VERSION='<exact supported stable AKS patch>'
 az account set --subscription "$SUBSCRIPTION"
-# Optional equal-core comparison (defaults are D2s_v5 / D4s_v5):
-export SMALL_SKU=Standard_D4s_v3 LARGE_SKU=Standard_D4s_v6
+export SMALL_SKU=Standard_D2s_v5 LARGE_SKU=Standard_D4s_v5  # defaults
+# Optional equal-core override:
+# export SMALL_SKU=Standard_D4s_v3 LARGE_SKU=Standard_D4s_v6
 bash scripts/deploy.sh --preflight-only
 # Creates cluster -> grants current user -> gets credentials -> deploys.
 # Explicit disposable-test alternative only: export AUTH_MODE=local-admin
@@ -84,8 +90,10 @@ Default authentication is **Entra + Azure RBAC, local accounts disabled**; Azure
 must authorize the cluster-scoped user grant. The optional local-admin mode is
 test-only and must be permitted by policy. Allow 20-45 minutes for deployment.
 Set an independent cleanup timer; resources bill until deleted, including on failure.
-**HTTP bearer authentication is demo-only**: production needs TLS, proper identity
-and network restrictions.
+The frontend is **HTTPS-only**, restricted by NSG to your public IPv4 address
+(`OPERATOR_IPV4`, otherwise discovered at deploy time). The benchmark trusts the
+per-deploy certificate in `out/gateway-ca.crt`; never use `curl -k`.
+Production needs managed certificates and proper identity.
 
 ## Repository map
 

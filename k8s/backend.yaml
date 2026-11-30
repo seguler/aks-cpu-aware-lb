@@ -14,6 +14,7 @@ kind: ClusterRole
 metadata:
   name: cpu-aware-node-reader
 rules:
+# Nodes are cluster-scoped; each pod GETs only its own host's capacity and metrics.
 - apiGroups: [""]
   resources: ["nodes"]
   verbs: ["get"]

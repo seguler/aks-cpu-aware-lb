@@ -10,6 +10,11 @@ set -Eeuo pipefail
 printf '%s\n' "$*" >>"$MOCK_CALLS"
 case "$1 $2" in
     "group exists")
+        if [[ "${MOCK_MODE:-}" == raced-group ]]; then
+            count="$(grep -c '^group exists ' "$MOCK_CALLS")"
+            if (( count > 1 )); then echo true; else echo false; fi
+            exit
+        fi
         if [[ "${MOCK_MODE:-}" == expired-login ]]; then echo "fixture-auth-expired" >&2; exit 1; fi
         if [[ "${MOCK_MODE:-}" == orphan && "$*" == *MC_fixture-demo_cpu-demo* ]]; then echo true; exit; fi
         [[ "${MOCK_MODE:-}" == unsafe-tag ]] && echo true || echo false ;;
@@ -30,7 +35,10 @@ case "$1 $2" in
         if [[ "$*" == *"resourceTypes"* ]]; then echo 2025-03-01; else echo Registered; fi ;;
     "network vnet")
         [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
-        echo '[{"subnets":[{"name":"aks-appgateway","id":"fixture-subnet"}]}]' ;;
+        if [[ "$*" == *"vnet list"* ]]; then echo '[{"subnets":[{"name":"aks-appgateway","id":"fixture-subnet"}]}]'; fi ;;
+    "network nsg")
+        [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
+        if [[ "$*" == *"nsg create"* ]]; then echo fixture-nsg; fi ;;
     "resource list")
         [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
         echo /subscriptions/fixture-subscription/resourceGroups/fixture-cluster/providers/Microsoft.ServiceNetworking/trafficControllers/fixture ;;
@@ -57,6 +65,11 @@ chmod +x "$temporary/bin/az"
 cat >"$temporary/bin/python3" <<'MOCK'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+if [[ "$1" == */create_group.py ]]; then
+    echo group-new-create >>"$MOCK_CALLS"
+    [[ "${MOCK_MODE:-}" != uncertain-create ]] || { echo fixture-uncertain-create >&2; exit 1; }
+    exit 0
+fi
 [[ "$1" == */installer_identity.py && "$2" == fixture-subscription ]] || exit 99
 echo identity-discovery >>"$MOCK_CALLS"
 if [[ "${MOCK_MODE:-}" == rejected-identity ]]; then
@@ -85,7 +98,12 @@ if [[ "${MOCK_MODE:-}" == gateway-timeout && "${0##*/}" == kubectl ]]; then
             echo '{"spec":{"versions":[{"name":"v1","schema":{"openAPIV3Schema":{"properties":{"spec":{"properties":{"loadBalancing":{"properties":{"strategy":{"enum":["load-aware"]}}}}}}}}}]}}' ;;
         *"wait --for=condition=Programmed"*)
             echo fixture-gateway-timeout >&2; exit 1 ;;
-        *"-f -") cat >/dev/null ;;
+        *"-f -")
+            manifest="$(cat)"
+            if jq -e '.kind == "Secret" and .metadata.name == "demo-auth"' <<<"$manifest" >/dev/null 2>&1; then
+                [[ "$*" == *" create -f -"* ]] || exit 99
+                echo secret-created-without-annotation >>"$MOCK_CALLS"
+            fi ;;
     esac
     exit 0
 fi
@@ -96,6 +114,7 @@ MOCK
 done
 export PATH="$temporary/bin:$PATH" MOCK_CALLS="$temporary/calls"
 export SUBSCRIPTION=fixture-subscription RESOURCE_GROUP=fixture-demo REGISTRY=fixtureregistry KUBERNETES_VERSION=1.36.5
+export OPERATOR_IPV4=192.0.2.1
 export BOOTSTRAP_INSTALLER=true
 fixture_object_id="$(printf '%08d-%04d-%04d-%04d-%012d' 0 0 0 0 0)"
 export INSTALLER_OBJECT_ID="$fixture_object_id"
@@ -176,6 +195,18 @@ MOCK
 chmod +x "$temporary/bin/bash"
 export MOCK_MODE=allow MOCK_PROVISION=true
 : >"$MOCK_CALLS"
+MOCK_MODE=raced-group expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q 'appeared during preflight' "$temporary/stderr"
+if grep -Eq 'group-new-create|scoped-cleanup|aks create' "$MOCK_CALLS"; then
+    echo "Raced group was adopted or removed." >&2; exit 1
+fi
+: >"$MOCK_CALLS"
+MOCK_MODE=uncertain-create expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q fixture-uncertain-create "$temporary/stderr"
+if grep -Eq 'scoped-cleanup|aks create' "$MOCK_CALLS"; then
+    echo "Unconfirmed group creation enabled cleanup or provisioning." >&2; exit 1
+fi
+: >"$MOCK_CALLS"
 BOOTSTRAP_INSTALLER=false expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q 'Installer does not have cluster-administrator access' "$temporary/stderr"
 if grep -Eq '(^acr |--attach-acr)' "$MOCK_CALLS"; then
@@ -226,30 +257,40 @@ AUTH_MODE=invalid expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'AUTH_MODE must be' "$temporary/stderr"
 : >"$MOCK_CALLS"
 export MOCK_MODE=gateway-timeout
-AUTH_MODE=local-admin expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+TMPDIR="$temporary" AUTH_MODE=local-admin expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q fixture-gateway-timeout "$temporary/stderr"
 grep -q fixture-association-status "$temporary/stdout"
 grep -q 'get gateway,httproute,applicationloadbalancer,backendloadbalancingpolicy' "$MOCK_CALLS"
 grep -q 'logs -n kube-system deployment/alb-controller --all-pods=true' "$MOCK_CALLS"
+grep -q secret-created-without-annotation "$MOCK_CALLS"
+grep -q 'network nsg rule create .*--source-address-prefixes 192.0.2.1/32 .*443' "$MOCK_CALLS"
+if find "$temporary" -name key.pem | grep -q .; then
+    echo "Temporary TLS key survived deployment exit." >&2; exit 1
+fi
 diagnostic_line="$(grep -n '/associations?' "$MOCK_CALLS" | cut -d: -f1)"
 cleanup_line="$(grep -n scoped-cleanup "$MOCK_CALLS" | cut -d: -f1)"
 (( diagnostic_line < cleanup_line ))
 mkdir -p "$temporary/sample/scripts" "$temporary/sample/k8s"
 cp "$ROOT/scripts/benchmark.sh" "$temporary/sample/scripts/"
 cp "$ROOT/k8s/policy.yaml" "$temporary/sample/k8s/"
+printf fixture-certificate >"$temporary/ca.crt"
+export CA_FILE="$temporary/ca.crt"
 cat >"$temporary/bin/go" <<'MOCK'
 #!/bin/bash
 [[ "$1 $2" == "build -o" ]] || exit 99
 cat >"$3" <<'BENCH'
 #!/bin/bash
-mode= concurrency=
+mode= concurrency= url= ca=
 while (( $# )); do
     case "$1" in
         -mode) mode="$2" ;;
         -concurrency) concurrency="$2" ;;
+        -url) url="$2" ;;
+        -ca-file) ca="$2" ;;
     esac
     shift 2
 done
+[[ "$url" == https://* && -s "$ca" ]] || exit 99
 echo "phase $mode $concurrency" >>"$MOCK_CALLS"
 printf '{"errors":0,"mode":"%s","concurrency":%s}\n' "$mode" "$concurrency"
 BENCH

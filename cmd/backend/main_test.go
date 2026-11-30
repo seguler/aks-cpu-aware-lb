@@ -135,6 +135,23 @@ func TestHTTPAuthenticationAndProbeExcludedFromRate(t *testing.T) {
 	}
 }
 
+func TestResponseIdentifiersAreStableAndDoNotExposeNames(t *testing.T) {
+	name, pod := "private-node-name", "private-pod-name"
+	h := handler(&state{start: time.Now()}, strings.Repeat("x", 32), name, pod)
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/work", nil)
+	r.Header.Set("Authorization", "Bearer "+strings.Repeat("x", 32))
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), name) || strings.Contains(w.Body.String(), pod) {
+		t.Fatal("response must not contain raw infrastructure names")
+	}
+	if !strings.Contains(w.Body.String(), identifier("node", name)) ||
+		identifier("node", name) == identifier("pod", name) ||
+		identifier("node", name) == identifier("node", name+"other") {
+		t.Fatal("identifiers must be stable, domain-separated and distinct")
+	}
+}
+
 func TestKubeClientRotationAndErrors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(path, []byte("first"), 0600); err != nil {

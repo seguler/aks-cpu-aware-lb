@@ -4,6 +4,7 @@ set +x
 umask 077
 
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+# Configuration and read-only safety gates.
 OUT="$ROOT/out"
 KUBECONFIG="$OUT/demo.kubeconfig"
 preflight_only=false
@@ -68,14 +69,23 @@ fi
 if (( 10#${BASH_REMATCH[1]} < 32 )); then
     echo "Use a supported AKS patch >=1.32." >&2; exit 2
 fi
-tools=(az jq kubectl)
+tools=(az jq kubectl openssl curl python3)
 if [[ "$AUTH_MODE" == entra-rbac ]]; then tools+=(kubelogin); fi
 for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing required Linux tool: $tool" >&2; exit 2; }
 done
+OPERATOR_IPV4="${OPERATOR_IPV4:-$(curl -4 --fail --silent --show-error --max-time 10 https://api.ipify.org)}"
+[[ "$OPERATOR_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || {
+    echo "Set OPERATOR_IPV4 to the benchmark operator's public IPv4 address." >&2; exit 2;
+}
+IFS=. read -r -a octets <<<"$OPERATOR_IPV4"
+for octet in "${octets[@]}"; do
+    (( 10#$octet <= 255 )) || { echo "Invalid OPERATOR_IPV4." >&2; exit 2; }
+done
 azc() { az "$@" --subscription "$SUBSCRIPTION" --only-show-errors; }
 kc() { kubectl --kubeconfig "$KUBECONFIG" "$@"; }
 created=false
+tls_directory=
 phase=preflight
 diagnose_gateway() {
     local managed api_version alb_ids alb_id
@@ -99,6 +109,7 @@ diagnose_gateway() {
 on_exit() {
     local status=$?
     unset DEMO_TOKEN
+    if [[ -n "$tls_directory" ]]; then rm -rf -- "$tls_directory"; fi
     if (( status != 0 )); then
         echo "Failed during $phase; remaining deployment steps were not run." >&2
         if "$created"; then
@@ -116,6 +127,7 @@ on_exit() {
     exit "$status"
 }
 trap on_exit EXIT
+# Validate the selected native CLI identity, registrations and installer.
 context="$(azc account show -o json)"
 subscription_id="$(jq -er '.id' <<<"$context")"
 tenant="$(jq -er '.tenantId' <<<"$context")"
@@ -162,8 +174,13 @@ fi
 
 mkdir -p "$OUT"
 phase="resource group creation"
+# Recheck immediately, then require ARM's new-create status, not update success.
+[[ "$(azc group exists --name "$RESOURCE_GROUP" -o tsv)" == false ]] || {
+    echo "Resource group appeared during preflight; refusing adoption." >&2; exit 1;
+}
+python3 "$ROOT/scripts/create_group.py" "$subscription_id" "$RESOURCE_GROUP" "$LOCATION"
 created=true
-azc group create --name "$RESOURCE_GROUP" --location "$LOCATION" --tags sample=aks-cpu-aware-lb -o none
+# Create the isolated cluster, then authorize the installer and fetch credentials.
 phase="AKS creation"
 azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$LOCATION" \
     --kubernetes-version "$KUBERNETES_VERSION" --tier free --nodepool-name system \
@@ -202,6 +219,7 @@ if ! "$installer_ready"; then
     exit 1
 fi
 phase="heterogeneous user pools"
+# One tainted user node per SKU; no sample workload on system nodes.
 for pool in small large; do
     sku="$SMALL_SKU"
     [[ "$pool" == large ]] && sku="$LARGE_SKU"
@@ -210,6 +228,7 @@ for pool in small large; do
         --labels cpu-aware-demo=true --node-taints cpu-aware-demo=true:NoSchedule -o none
 done
 phase="managed controller and Kubernetes resources"
+# Verify native load-aware support before installing application resources.
 wait_resource crd/backendloadbalancingpolicy.alb.networking.azure.io
 kc wait --for=condition=Established crd/backendloadbalancingpolicy.alb.networking.azure.io --timeout=180s
 crd="$(kc get crd backendloadbalancingpolicy.alb.networking.azure.io -o json)"
@@ -224,8 +243,24 @@ kc create namespace cpu-aware
 DEMO_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
 export DEMO_TOKEN
 jq -n '{apiVersion:"v1",kind:"Secret",metadata:{name:"demo-auth",namespace:"cpu-aware"},
-    type:"Opaque",stringData:{token:env.DEMO_TOKEN}}' | kc apply -f -
+    type:"Opaque",stringData:{token:env.DEMO_TOKEN}}' | kc create -f -
 unset DEMO_TOKEN
+# Bootstrap TLS before Gateway creation; replace with its actual hostname below.
+tls_directory="$(mktemp -d)"
+install_certificate() {
+    local host="$1"
+    [[ "$host" =~ ^[a-zA-Z0-9.-]+$ ]] || { echo "Invalid Gateway DNS hostname." >&2; return 1; }
+    if ! openssl req -x509 -newkey rsa:2048 -sha256 -nodes -days 2 \
+        -subj "/CN=$host" -addext "subjectAltName=DNS:$host" \
+        -keyout "$tls_directory/key.pem" -out "$tls_directory/cert.pem" \
+        > /dev/null 2>"$tls_directory/openssl.log"; then
+        cat "$tls_directory/openssl.log" >&2; return 1
+    fi
+    kc create secret tls gateway-tls -n cpu-aware --cert="$tls_directory/cert.pem" \
+        --key="$tls_directory/key.pem" --dry-run=client -o json |
+        kc apply --server-side --field-manager=cpu-aware-tls -f -
+}
+install_certificate cpu-demo.invalid
 backend="$(< "$ROOT/k8s/backend.yaml")"
 backend="${backend/SAMPLE_IMAGE/$BACKEND_IMAGE}"
 printf '%s\n' "$backend" | kc apply --dry-run=server --validate=strict -f -
@@ -235,6 +270,20 @@ mc="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query nodeResourceGroup -o
 subnet="$(azc network vnet list -g "$mc" -o json |
     jq -er '[.[].subnets[] | select(.name == "aks-appgateway")] |
         if length == 1 then .[0].id else error("Expected one managed aks-appgateway subnet") end')"
+# New AGC associations support NSG ingress filtering; preserve health/control paths.
+existing_nsg="$(azc network vnet subnet show --ids "$subnet" --query networkSecurityGroup.id -o tsv)"
+[[ -z "$existing_nsg" ]] || { echo "Unexpected association subnet NSG; refusing to replace it." >&2; exit 1; }
+nsg="$(azc network nsg create -g "$RESOURCE_GROUP" -n cpu-demo-ingress --location "$LOCATION" --query NewNSG.id -o tsv)"
+azc network nsg rule create -g "$RESOURCE_GROUP" --nsg-name cpu-demo-ingress -n OperatorHTTPS \
+    --priority 100 --access Allow --direction Inbound --protocol Tcp \
+    --source-address-prefixes "$OPERATOR_IPV4/32" --destination-port-ranges 443 -o none
+azc network nsg rule create -g "$RESOURCE_GROUP" --nsg-name cpu-demo-ingress -n AzureHealth \
+    --priority 110 --access Allow --direction Inbound --protocol '*' \
+    --source-address-prefixes AzureLoadBalancer --destination-port-ranges '*' -o none
+azc network nsg rule create -g "$RESOURCE_GROUP" --nsg-name cpu-demo-ingress -n DenyOtherWeb \
+    --priority 200 --access Deny --direction Inbound --protocol Tcp \
+    --source-address-prefixes '*' --destination-port-ranges 80 443 -o none
+azc network vnet subnet update --ids "$subnet" --network-security-group "$nsg" -o none
 gateway="$(< "$ROOT/k8s/gateway.yaml")"
 gateway="${gateway/ALB_SUBNET_ID/$subnet}"
 printf '%s\n' "$gateway" | kc apply --dry-run=server --validate=strict -f -
@@ -243,5 +292,18 @@ kc apply --dry-run=server --validate=strict -f "$ROOT/k8s/policy.yaml"
 kc apply -f "$ROOT/k8s/policy.yaml"
 kc wait --for=condition=Deployment applicationloadbalancer/demo -n cpu-aware --timeout=600s
 kc wait --for=condition=Programmed gateway/demo -n cpu-aware --timeout=1200s
+host="$(kc get gateway demo -n cpu-aware -o json | jq -er '.status.addresses[0].value')"
+install_certificate "$host"
+cp "$tls_directory/cert.pem" "$OUT/gateway-ca.crt"
+# Require verified TLS with the final hostname, not merely Gateway Programmed.
+tls_ready=false
+for ((attempt=0; attempt<60; attempt++)); do
+    if status="$(curl --silent --show-error --max-time 10 --cacert "$OUT/gateway-ca.crt" \
+        --output /dev/null --write-out '%{http_code}' "https://$host/work")" && [[ "$status" == 401 ]]; then
+        tls_ready=true; break
+    fi
+    sleep 5
+done
+"$tls_ready" || { echo "Verified Gateway TLS did not converge." >&2; exit 1; }
 kc get gateway,httproute,backendloadbalancingpolicy -n cpu-aware
 echo "Deployment ready. Verify current-generation route/policy conditions before benchmarking."

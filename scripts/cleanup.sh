@@ -16,7 +16,7 @@ if [[ "$group_exists" == false ]]; then
     [[ "$managed_exists" == false ]] || {
         echo "Sample group is absent but an expected managed group remains; verify ownership and complete scoped teardown." >&2; exit 1;
     }
-    rm -f -- "$ROOT/out/demo.kubeconfig"
+    rm -f -- "$ROOT/out/demo.kubeconfig" "$ROOT/out/gateway-ca.crt"
     echo "Sample group already absent."
     exit 0
 fi
@@ -39,5 +39,5 @@ for managed in "${managed_groups[@]}"; do
         echo "A sample-managed node group still exists; inspect teardown." >&2; exit 1;
     }
 done
-rm -f -- "$ROOT/out/demo.kubeconfig"
+rm -f -- "$ROOT/out/demo.kubeconfig" "$ROOT/out/gateway-ca.crt"
 echo "Sample group and its managed node groups are absent. Shared providers/features were NOT unregistered."

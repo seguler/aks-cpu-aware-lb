@@ -1,4 +1,4 @@
-# Benchmark without pretending CPU is a SKU weight
+# Benchmark results
 
 ## Equal-core D4s_v3 / D4s_v6 throughput results
 
@@ -26,6 +26,14 @@ Error rates use errors / (successful requests + errors). All 18 phases, per-node
 CPU measurements and exact image/source revision are in
 [sanitized JSON](generation-benchmark-results.json). Rebuild the committed graph
 with `python3 scripts/render-benchmark-chart.py` from the repository root.
+
+**Historical latency caveat:** the published tables/JSON were collected before
+the harness was corrected to exclude errors from latency percentiles. Fast 503s
+can distort their p50/p95/p99, particularly at 64 clients. Only phase percentiles,
+not per-request timings/statuses, were retained, so success-only percentiles cannot
+be reconstructed. Values are preserved, not fabricated or retroactively corrected.
+New output marks `latencyPopulation: "successful-responses"` and measures only
+successful response latency. These historical runs also predate HTTPS/IP filtering.
 
 The November 30, 2026 run used **West US 2, AKS 1.36.5, ALB Controller 1.11.7**,
 one D4s_v3 and one D4s_v6 backend (four vCPUs each), plus two D4s_v5 system nodes.
@@ -101,51 +109,14 @@ A/B share differences support this limited routing result, not a fully isolated
 controller-weight calculation. The recommended Entra + Azure RBAC installer path
 was not successfully validated in this environment.
 
-### Earlier setup attempts and fixes
+### Deployment scope
 
-On November 30, 2026,
-the native Bash deployment created an AKS 1.36.5 cluster in West US 2 with
-Microsoft Entra authentication, Azure RBAC and local accounts disabled.
-Automatic discovery of the installing user succeeded without Microsoft Graph.
-The next operation attempted the real **Azure Kubernetes Service RBAC Cluster Admin**
-assignment for that user at the new cluster scope. Azure returned **`AuthorizationFailed`**
-for **`Microsoft.Authorization/roleAssignments/write`**.
-This is an observed rejection of that specific operation, not an inference from
-subscription-parent permission listings or a conclusion about every possible scope.
-Credentials, workload deployment and measurements were not reached.
-
-The script immediately invoked scoped cleanup; both the disposable group and its
-managed node group were subsequently verified absent. The default flow is now
-**create cluster -> grant current user -> get credentials -> deploy**.
-Preflight does not block based on speculative assignment-permission evidence;
-actual Azure errors remain visible. A preauthorized installer can skip the grant
-with `BOOTSTRAP_INSTALLER=false`, but must still pass actual Kubernetes access checks.
-Do not disable authentication or organizational policy to work around a rejected grant.
-
-An explicitly authorized **test-only local-admin** retry retained managed Entra
-integration, enabled local accounts and omitted Azure RBAC. Actual administrator
-credentials worked; both heterogeneous user pools and two backend pods became
-ready. The installed ALB Controller was **1.11.7**, and the native load-aware policy
-was `Accepted=True`/`ResolvedRefs=True` at its current generation.
-However, the original five-minute Gateway `Programmed` wait timed out before
-measurement. Scoped ARM activity showed the gateway resource creation succeeded,
-then its association write was accepted and remained in progress at the cutoff;
-there was no observed provider authorization failure in that evidence.
-Cleanup removed the new disposable and managed groups, including the AGC resource.
-The Gateway wait is now bounded at **20 minutes**, rather than prematurely stopping
-at five. A subsequent authorized run reached Gateway and HTTPRoute `Programmed=True`
-at the current generation. Live probing then exposed ordinary NodeMetrics windows
-slightly over one minute being wrongly rejected by the backend's one-minute
-timestamp-freshness limit. The corrected image separates those checks, allowing up
-to two minutes of averaging while keeping timestamps at most one minute old.
-Both SKUs then returned fresh real CPU/RPS with `orcaEmitted=true` through the gateway,
-which stripped the ORCA header as expected. The full A/B run above started only
-after both backends passed this check on the corrected image.
-
-The public, digest-pinned image contains the real instrumented backend and was
-verified through anonymous pulls and image-content inspection. This path does not
-create ACR or request `AcrPull`. Earlier disposable attempts exposed Entra-policy
-and ACR-assignment setup issues; neither produced live benchmark data.
+Recorded tests used explicitly authorized disposable local-admin authentication,
+not the recommended Entra + Azure RBAC installer path; see
+[permissions](permissions.md). The public digest-pinned image was verified through
+anonymous pulls and image inspection. All sample and managed groups were deleted.
+The current backend accepts metrics averaging windows up to two minutes separately
+from its 90-second timestamp bound; telemetry must still be measured and fresh.
 
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux
@@ -172,9 +143,11 @@ offered RPS follows response times. Compare throughput/latency as well as shares
 higher load-aware throughput can increase absolute CPU even when routing improves.
 CPU means deduplicate NodeMetrics by timestamp per endpoint, then average distinct
 actual samples in the phase. Nodes receiving no responses cannot contribute CPU
-samples; inspect `kubectl top nodes` independently. Latency includes returned HTTP
-errors but excludes requests cancelled at the planned phase boundary; successful
-RPS uses actual elapsed time. Client/network saturation can mask capacity differences.
+samples; inspect `kubectl top nodes` independently. New runs measure latency only
+for successful responses and exclude requests cancelled at the planned phase boundary;
+successful RPS uses actual elapsed time. Client/network saturation can mask capacity
+differences. Each pod rejects work with 503 once 32 requests are in flight, bounding
+queueing/CPU pressure; see [tuning and credential rotation](deployment.md#telemetry-and-safety).
 
 ## Throughput across CPU generations
 
