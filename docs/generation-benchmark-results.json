@@ -1,0 +1,749 @@
+{
+  "runDateUtc": "2026-11-30",
+  "region": "westus2",
+  "aksVersion": "1.36.5",
+  "albControllerVersion": "1.11.7",
+  "backendSourceRevision": "fb3e0b6c286c1e13fe0a1dc70301acebdc715896",
+  "backendImage": "ghcr.io/seguler/aks-cpu-aware-lb-backend@sha256:88518b2f527dcc5ecfc15e953c8f8793a54bf6ab9e5e4f0de1f00274f4f8f591",
+  "authenticationMode": "Explicitly authorized disposable local-admin mode with managed Entra retained; not recommended customer authentication",
+  "systemPool": {
+    "sku": "Standard_D4s_v5",
+    "nodes": 2
+  },
+  "backendPools": [
+    {
+      "sku": "Standard_D4s_v3",
+      "nodes": 1,
+      "vcpusPerNode": 4
+    },
+    {
+      "sku": "Standard_D4s_v6",
+      "nodes": 1,
+      "vcpusPerNode": 4
+    }
+  ],
+  "concurrencyLevels": [
+    8,
+    32,
+    64
+  ],
+  "warmupSecondsPerPhase": 60,
+  "measurementTargetSecondsPerPhase": 90,
+  "trialsPerConcurrency": 3,
+  "extraCpuBurnWorkers": 0,
+  "maximumMetricTimestampAgeSeconds": 90,
+  "maximumMetricAveragingWindowSeconds": 120,
+  "backendConcurrentRequestLimitPerPod": 32,
+  "startedUtc": "2026-11-30T21:58:04Z",
+  "completedUtc": "2026-11-30T22:43:58Z",
+  "cleanup": {
+    "startedUtc": "2026-11-30T22:43:59Z",
+    "verifiedAbsentUtc": "2026-11-30T22:59:15Z",
+    "disposableResourceGroupAbsent": true,
+    "managedNodeResourceGroupAbsent": true,
+    "generatedAdministratorKubeconfigRemoved": true,
+    "verification": "Native scoped cleanup and independent ARM reads; shared registrations retained"
+  },
+  "summaries": [
+    {
+      "concurrency": 8,
+      "mode": "round-robin",
+      "successfulRps": 55.625506899188466,
+      "successfulRequests": 15019,
+      "errors": 0,
+      "errorPercent": 0.0,
+      "medianPhaseP50Milliseconds": 152.901,
+      "medianPhaseP95Milliseconds": 293.843,
+      "medianPhaseP99Milliseconds": 351.945,
+      "v6SharePercent": 50.05659497969239,
+      "orcaEmissionPercent": 100.0,
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "concurrency": 8,
+      "mode": "load-aware",
+      "successfulRps": 150.33180843595306,
+      "successfulRequests": 40590,
+      "errors": 0,
+      "errorPercent": 0.0,
+      "medianPhaseP50Milliseconds": 40.003,
+      "medianPhaseP95Milliseconds": 61.965,
+      "medianPhaseP99Milliseconds": 266.117,
+      "v6SharePercent": 94.62182803646218,
+      "orcaEmissionPercent": 100.0,
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "concurrency": 32,
+      "mode": "round-robin",
+      "successfulRps": 75.4916251827938,
+      "successfulRequests": 20383,
+      "errors": 43,
+      "errorPercent": 0.2105160090081269,
+      "medianPhaseP50Milliseconds": 148.154,
+      "medianPhaseP95Milliseconds": 1245.717,
+      "medianPhaseP99Milliseconds": 1426.654,
+      "v6SharePercent": 68.4246676151695,
+      "orcaEmissionPercent": 100.0,
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "concurrency": 32,
+      "mode": "load-aware",
+      "successfulRps": 158.5904920538895,
+      "successfulRequests": 42820,
+      "errors": 4,
+      "errorPercent": 0.009340556697179151,
+      "medianPhaseP50Milliseconds": 153.109,
+      "medianPhaseP95Milliseconds": 911.168,
+      "medianPhaseP99Milliseconds": 1259.599,
+      "v6SharePercent": 94.10088743577768,
+      "orcaEmissionPercent": 100.0,
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "concurrency": 64,
+      "mode": "round-robin",
+      "successfulRps": 215.29429242471295,
+      "successfulRequests": 58131,
+      "errors": 6925,
+      "errorPercent": 10.644675356615839,
+      "medianPhaseP50Milliseconds": 175.463,
+      "medianPhaseP95Milliseconds": 1069.987,
+      "medianPhaseP99Milliseconds": 1357.258,
+      "v6SharePercent": 93.3804682527395,
+      "orcaEmissionPercent": 100.0,
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "concurrency": 64,
+      "mode": "load-aware",
+      "successfulRps": 226.41112252654688,
+      "successfulRequests": 61132,
+      "errors": 1971,
+      "errorPercent": 3.123464811498661,
+      "medianPhaseP50Milliseconds": 169.189,
+      "medianPhaseP95Milliseconds": 1133.066,
+      "medianPhaseP99Milliseconds": 1371.361,
+      "v6SharePercent": 88.6736897206046,
+      "orcaEmissionPercent": 100.0,
+      "unexpectedOrcaHeaders": 0
+    }
+  ],
+  "phases": [
+    {
+      "sequence": 1,
+      "trial": 1,
+      "mode": "round-robin",
+      "concurrency": 8,
+      "elapsedSeconds": 90.000325269,
+      "successfulRequests": 5057,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 56.18868581735948,
+      "p50Milliseconds": 152.901,
+      "p95Milliseconds": 293.843,
+      "p99Milliseconds": 362.069,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 2531,
+          "sharePercent": 50.049436424757765,
+          "meanNodeCpuPercent": 12.463776249999999,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 2531
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2526,
+          "sharePercent": 49.950563575242235,
+          "meanNodeCpuPercent": 90.78452477500001,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 2526
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 2,
+      "trial": 1,
+      "mode": "load-aware",
+      "concurrency": 8,
+      "elapsedSeconds": 90.001276509,
+      "successfulRequests": 9358,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 103.97630303681542,
+      "p50Milliseconds": 41.217,
+      "p95Milliseconds": 281.493,
+      "p99Milliseconds": 325.914,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 7823,
+          "sharePercent": 83.59692241932036,
+          "meanNodeCpuPercent": 53.918702525,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 7823
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 1535,
+          "sharePercent": 16.403077580679632,
+          "meanNodeCpuPercent": 44.845539300000006,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 1535
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 3,
+      "trial": 2,
+      "mode": "load-aware",
+      "concurrency": 8,
+      "elapsedSeconds": 90.001182323,
+      "successfulRequests": 16097,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 178.85320597489948,
+      "p50Milliseconds": 40.003,
+      "p95Milliseconds": 61.68,
+      "p99Milliseconds": 91.491,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 15966,
+          "sharePercent": 99.18618376094925,
+          "meanNodeCpuPercent": 32.8962680125,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 15966
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 131,
+          "sharePercent": 0.8138162390507548,
+          "meanNodeCpuPercent": 58.151117275,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 131
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 4,
+      "trial": 2,
+      "mode": "round-robin",
+      "concurrency": 8,
+      "elapsedSeconds": 90.001151967,
+      "successfulRequests": 5060,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 56.2215026076034,
+      "p50Milliseconds": 165.191,
+      "p95Milliseconds": 290.074,
+      "p99Milliseconds": 325.265,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 2533,
+          "sharePercent": 50.059288537549406,
+          "meanNodeCpuPercent": 33.10919497500001,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 2533
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2527,
+          "sharePercent": 49.940711462450594,
+          "meanNodeCpuPercent": 73.49963223333333,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 2527
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 5,
+      "trial": 3,
+      "mode": "round-robin",
+      "concurrency": 8,
+      "elapsedSeconds": 90.000556673,
+      "successfulRequests": 4902,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 54.46632977849781,
+      "p50Milliseconds": 138.902,
+      "p95Milliseconds": 301.322,
+      "p99Milliseconds": 351.945,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 2454,
+          "sharePercent": 50.06119951040392,
+          "meanNodeCpuPercent": 12.918547149999998,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 2454
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2448,
+          "sharePercent": 49.93880048959608,
+          "meanNodeCpuPercent": 94.95837063333335,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 2448
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 6,
+      "trial": 3,
+      "mode": "load-aware",
+      "concurrency": 8,
+      "elapsedSeconds": 90.000279925,
+      "successfulRequests": 15135,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 168.16614362324717,
+      "p50Milliseconds": 39.356,
+      "p95Milliseconds": 61.965,
+      "p99Milliseconds": 266.117,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 14618,
+          "sharePercent": 96.58407664354147,
+          "meanNodeCpuPercent": 59.08515657500001,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 14618
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 517,
+          "sharePercent": 3.41592335645854,
+          "meanNodeCpuPercent": 42.710638491666664,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 517
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 7,
+      "trial": 1,
+      "mode": "round-robin",
+      "concurrency": 32,
+      "elapsedSeconds": 90.001695472,
+      "successfulRequests": 7858,
+      "errors": 21,
+      "errorKinds": {
+        "http-503": 21
+      },
+      "successfulRps": 87.30946632493902,
+      "p50Milliseconds": 148.154,
+      "p95Milliseconds": 1240.15,
+      "p99Milliseconds": 1433.38,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 5914,
+          "sharePercent": 75.26088063120388,
+          "meanNodeCpuPercent": 34.94625665,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 5914
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 1944,
+          "sharePercent": 24.739119368796132,
+          "meanNodeCpuPercent": 70.919564975,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 1944
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 8,
+      "trial": 1,
+      "mode": "load-aware",
+      "concurrency": 32,
+      "elapsedSeconds": 90.001218724,
+      "successfulRequests": 16131,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 179.23090629992168,
+      "p50Milliseconds": 149.964,
+      "p95Milliseconds": 244.62,
+      "p99Milliseconds": 1184.069,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 15543,
+          "sharePercent": 96.3548447089455,
+          "meanNodeCpuPercent": 62.470869183333335,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 15543
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 588,
+          "sharePercent": 3.6451552910544915,
+          "meanNodeCpuPercent": 45.629242708333344,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 588
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 9,
+      "trial": 2,
+      "mode": "load-aware",
+      "concurrency": 32,
+      "elapsedSeconds": 90.0005189,
+      "successfulRequests": 12529,
+      "errors": 4,
+      "errorKinds": {
+        "http-503": 4
+      },
+      "successfulRps": 139.21030848634362,
+      "p50Milliseconds": 153.97,
+      "p95Milliseconds": 1075.672,
+      "p99Milliseconds": 1361.983,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 11445,
+          "sharePercent": 91.34807247186528,
+          "meanNodeCpuPercent": 16.761627312500003,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 11445
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 1084,
+          "sharePercent": 8.651927528134728,
+          "meanNodeCpuPercent": 89.1854897,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 1084
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 10,
+      "trial": 2,
+      "mode": "round-robin",
+      "concurrency": 32,
+      "elapsedSeconds": 90.000563552,
+      "successfulRequests": 5004,
+      "errors": 3,
+      "errorKinds": {
+        "http-503": 3
+      },
+      "successfulRps": 55.599651852277766,
+      "p50Milliseconds": 120.86,
+      "p95Milliseconds": 1307.045,
+      "p99Milliseconds": 1426.654,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 2518,
+          "sharePercent": 50.319744204636294,
+          "meanNodeCpuPercent": 38.61547758333334,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 2518
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2486,
+          "sharePercent": 49.680255795363706,
+          "meanNodeCpuPercent": 70.73329513333334,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 2486
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 11,
+      "trial": 3,
+      "mode": "round-robin",
+      "concurrency": 32,
+      "elapsedSeconds": 90.001200971,
+      "successfulRequests": 7521,
+      "errors": 19,
+      "errorKinds": {
+        "http-503": 19
+      },
+      "successfulRps": 83.56555155773312,
+      "p50Milliseconds": 153.253,
+      "p95Milliseconds": 1245.717,
+      "p99Milliseconds": 1409.734,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 5515,
+          "sharePercent": 73.32801489163676,
+          "meanNodeCpuPercent": 25.02256465,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 5515
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2006,
+          "sharePercent": 26.67198510836325,
+          "meanNodeCpuPercent": 84.7356648625,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 2006
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 12,
+      "trial": 3,
+      "mode": "load-aware",
+      "concurrency": 32,
+      "elapsedSeconds": 90.001838539,
+      "successfulRequests": 14160,
+      "errors": 0,
+      "errorKinds": {},
+      "successfulRps": 157.3301193604409,
+      "p50Milliseconds": 153.109,
+      "p95Milliseconds": 911.168,
+      "p99Milliseconds": 1259.599,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 13306,
+          "sharePercent": 93.96892655367232,
+          "meanNodeCpuPercent": 59.45806710000001,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 13306
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 854,
+          "sharePercent": 6.031073446327683,
+          "meanNodeCpuPercent": 23.2682475875,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 854
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 13,
+      "trial": 1,
+      "mode": "round-robin",
+      "concurrency": 64,
+      "elapsedSeconds": 90.003749227,
+      "successfulRequests": 17737,
+      "errors": 4604,
+      "errorKinds": {
+        "http-503": 4604
+      },
+      "successfulRps": 197.06956823837646,
+      "p50Milliseconds": 244.989,
+      "p95Milliseconds": 427.93,
+      "p99Milliseconds": 725.258,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 17572,
+          "sharePercent": 99.0697412189209,
+          "meanNodeCpuPercent": 70.76304549166667,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 17572
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 165,
+          "sharePercent": 0.9302587810791002,
+          "meanNodeCpuPercent": 48.1116551375,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 165
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 14,
+      "trial": 1,
+      "mode": "load-aware",
+      "concurrency": 64,
+      "elapsedSeconds": 90.001568931,
+      "successfulRequests": 20367,
+      "errors": 382,
+      "errorKinds": {
+        "http-503": 382
+      },
+      "successfulRps": 226.29605507893345,
+      "p50Milliseconds": 161.918,
+      "p95Milliseconds": 1169.045,
+      "p99Milliseconds": 1377.442,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 17920,
+          "sharePercent": 87.98546668630628,
+          "meanNodeCpuPercent": 77.9567121375,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 17920
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2447,
+          "sharePercent": 12.01453331369372,
+          "meanNodeCpuPercent": 61.0738086125,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 2447
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 15,
+      "trial": 2,
+      "mode": "load-aware",
+      "concurrency": 64,
+      "elapsedSeconds": 90.000952947,
+      "successfulRequests": 19860,
+      "errors": 1106,
+      "errorKinds": {
+        "http-503": 1106
+      },
+      "successfulRps": 220.66433020653915,
+      "p50Milliseconds": 172.886,
+      "p95Milliseconds": 1133.066,
+      "p99Milliseconds": 1371.361,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 17858,
+          "sharePercent": 89.91943605236656,
+          "meanNodeCpuPercent": 93.92402355,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 17858
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2002,
+          "sharePercent": 10.080563947633435,
+          "meanNodeCpuPercent": 80.21801563333334,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 2002
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 16,
+      "trial": 2,
+      "mode": "round-robin",
+      "concurrency": 64,
+      "elapsedSeconds": 90.001253914,
+      "successfulRequests": 20179,
+      "errors": 1143,
+      "errorKinds": {
+        "http-503": 1143
+      },
+      "successfulRps": 224.20798736073039,
+      "p50Milliseconds": 175.463,
+      "p95Milliseconds": 1069.987,
+      "p99Milliseconds": 1375.517,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 18245,
+          "sharePercent": 90.41577877991972,
+          "meanNodeCpuPercent": 91.665831225,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 18245
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 1934,
+          "sharePercent": 9.584221220080282,
+          "meanNodeCpuPercent": 47.309063275,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 1934
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 17,
+      "trial": 3,
+      "mode": "round-robin",
+      "concurrency": 64,
+      "elapsedSeconds": 90.002154714,
+      "successfulRequests": 20215,
+      "errors": 1178,
+      "errorKinds": {
+        "http-503": 1178
+      },
+      "successfulRps": 224.60573376534418,
+      "p50Milliseconds": 170.892,
+      "p95Milliseconds": 1104.358,
+      "p99Milliseconds": 1357.258,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 18466,
+          "sharePercent": 91.348008904279,
+          "meanNodeCpuPercent": 94.00397032500001,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 18466
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 1749,
+          "sharePercent": 8.651991095721,
+          "meanNodeCpuPercent": 82.053832025,
+          "distinctCpuSamples": 3,
+          "orcaEmittedRequests": 1749
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    },
+    {
+      "sequence": 18,
+      "trial": 3,
+      "mode": "load-aware",
+      "concurrency": 64,
+      "elapsedSeconds": 90.001881253,
+      "successfulRequests": 20905,
+      "errors": 483,
+      "errorKinds": {
+        "http-503": 483
+      },
+      "successfulRps": 232.27292262075002,
+      "p50Milliseconds": 169.189,
+      "p95Milliseconds": 1075.268,
+      "p99Milliseconds": 1303.227,
+      "nodes": {
+        "node-1": {
+          "sku": "Standard_D4s_v6",
+          "requests": 18430,
+          "sharePercent": 88.1607270987802,
+          "meanNodeCpuPercent": 93.359189375,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 18430
+        },
+        "node-2": {
+          "sku": "Standard_D4s_v3",
+          "requests": 2475,
+          "sharePercent": 11.839272901219804,
+          "meanNodeCpuPercent": 73.665690825,
+          "distinctCpuSamples": 2,
+          "orcaEmittedRequests": 2475
+        }
+      },
+      "unexpectedOrcaHeaders": 0
+    }
+  ]
+}

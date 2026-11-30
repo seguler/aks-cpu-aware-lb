@@ -1,6 +1,63 @@
 # Benchmark without pretending CPU is a SKU weight
 
-## Validation status
+## Equal-core D4s_v3 / D4s_v6 throughput results
+
+**Load-aware improved successful throughput at every tested client level**, but
+not by a uniform amount. At 8 clients it delivered **2.70x** the round-robin RPS,
+with zero errors in both modes. At 64 clients the gain was **5.2%**, with fewer
+HTTP 503s but slightly worse p99. Neither mode's highest tested rate is an
+error-free maximum-capacity measurement.
+
+![Successful RPS by client concurrency](generation-throughput.svg)
+
+| Clients | Strategy | Successful RPS | p50 ms | p95 ms | p99 ms | HTTP 503 errors | Error rate | v6 successful share |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 8 | Round robin | 55.63 | 152.9 | 293.8 | 351.9 | 0 | 0% | 50.06% |
+| 8 | Load aware | 150.33 | 40.0 | 62.0 | 266.1 | 0 | 0% | 94.62% |
+| 32 | Round robin | 75.49 | 148.2 | 1245.7 | 1426.7 | 43 | 0.2105% | 68.42% |
+| 32 | Load aware | 158.59 | 153.1 | 911.2 | 1259.6 | 4 | 0.0093% | 94.10% |
+| 64 | Round robin | 215.29 | 175.5 | 1070.0 | 1357.3 | 6925 | 10.6447% | 93.38% |
+| 64 | Load aware | 226.41 | 169.2 | 1133.1 | 1371.4 | 1971 | 3.1235% | 88.67% |
+
+RPS is total successful requests / total actual elapsed seconds across three
+phases per strategy and level. Latency columns are **medians of three per-phase
+percentiles**, not pooled request percentiles; latency includes returned HTTP errors.
+Error rates use errors / (successful requests + errors). All 18 phases, per-node
+CPU measurements and exact image/source revision are in
+[sanitized JSON](generation-benchmark-results.json). Rebuild the committed graph
+with `python3 scripts/render-benchmark-chart.py` from the repository root.
+
+The November 30, 2026 run used **West US 2, AKS 1.36.5, ALB Controller 1.11.7**,
+one D4s_v3 and one D4s_v6 backend (four vCPUs each), plus two D4s_v5 system nodes.
+It used the same public digest-pinned backend, fixed 200,000 dependent SHA-256
+iterations per request, no extra CPU workers, one pod per backend node, and
+explicitly authorized disposable local-admin authentication with Entra retained.
+At each of 8, 32 and 64 closed-loop clients, three pairs alternated strategy order;
+each phase had 60 seconds warmup and 90 seconds measurement.
+Measurement ran **21:58:04-22:43:58 UTC**. Teardown began at **22:43:59 UTC**;
+native cleanup and independent ARM reads verified both disposable and managed
+resource groups absent at **22:59:15 UTC**. The generated admin kubeconfig was
+removed and both cleanup watchdogs exited; shared registrations were retained.
+
+**Limits:** these are observations of one node pair and this SHA-256 workload,
+not universal v3/v6 performance ratios. Equal vCPU count does not equalize instruction
+support, host placement, memory or noisy neighbors. The client ramp was ascending,
+not randomized, and no open-loop arrival-rate/SLO capacity search was performed.
+At 8 clients each paired load-aware trial improved RPS, but its rates varied
+from 103.98 to 178.85 RPS. At high load, even configured round robin's
+**successful-response** mix skewed toward v6: endpoint health, queueing, errors
+and the 32-in-flight per-backend bound can affect the observed mix.
+The source of the 503s was not fully isolated; do not attribute every difference
+solely to gateway weights or interpret rapid rejections as successful throughput.
+
+All successful responses reported ORCA emission and no ORCA header reached the
+client. Each node contributed two or three distinct real CPU samples per phase.
+The 90-second freshness bound avoided the earlier observed stale gaps in this
+run; it does not guarantee permanent coverage. Emission/stripping and accepted
+policy plus repeated A/B differences support the routing result, not an isolated
+measurement of the gateway's internal weight calculation.
+
+## Earlier D2s_v5 / D4s_v5 traffic-share results
 
 **The live round-robin versus load-aware benchmark completed on November 30, 2026.**
 With one backend on each VM SKU, the D4s_v5 received **50.07%** of successful requests
