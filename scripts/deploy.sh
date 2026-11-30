@@ -26,6 +26,7 @@ LOCATION="${LOCATION:-westus2}"
 SMALL_SKU="${SMALL_SKU:-Standard_D2s_v5}"
 LARGE_SKU="${LARGE_SKU:-Standard_D4s_v5}"
 SYSTEM_SKU="${SYSTEM_SKU:-Standard_D4s_v5}"
+AUTH_MODE="${AUTH_MODE:-entra-rbac}"
 BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-true}"
 INSTALLER_PRINCIPAL_TYPE="${INSTALLER_PRINCIPAL_TYPE:-User}"
 BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
@@ -35,6 +36,16 @@ BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
 [[ "$BOOTSTRAP_INSTALLER" == true || "$BOOTSTRAP_INSTALLER" == false ]] || {
     echo "BOOTSTRAP_INSTALLER must be true or false." >&2; exit 2;
 }
+case "$AUTH_MODE" in
+    entra-rbac) auth_arguments=(--enable-aad --enable-azure-rbac --disable-local-accounts); credential_arguments=() ;;
+    local-admin)
+        echo "Warning: explicit test-only local-admin mode enables local credentials. Entra remains enabled; organizational policy must allow this mode." >&2
+        BOOTSTRAP_INSTALLER=false
+        auth_arguments=(--enable-aad)
+        credential_arguments=(--admin)
+        ;;
+    *) echo "AUTH_MODE must be entra-rbac (recommended) or local-admin (test only)." >&2; exit 2 ;;
+esac
 if "$BOOTSTRAP_INSTALLER"; then
     [[ "$INSTALLER_PRINCIPAL_TYPE" == User || "$INSTALLER_PRINCIPAL_TYPE" == Group || "$INSTALLER_PRINCIPAL_TYPE" == ServicePrincipal ]] || {
         echo "INSTALLER_PRINCIPAL_TYPE must be User, Group or ServicePrincipal." >&2; exit 2;
@@ -57,7 +68,9 @@ fi
 if (( 10#${BASH_REMATCH[1]} < 32 )); then
     echo "Use a supported AKS patch >=1.32." >&2; exit 2
 fi
-for tool in az jq kubectl kubelogin; do
+tools=(az jq kubectl)
+if [[ "$AUTH_MODE" == entra-rbac ]]; then tools+=(kubelogin); fi
+for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing required Linux tool: $tool" >&2; exit 2; }
 done
 azc() { az "$@" --subscription "$SUBSCRIPTION" --only-show-errors; }
@@ -103,7 +116,7 @@ if [[ -z "${INSTALLER_OBJECT_ID:-}" ]]; then
 fi
 echo "Warning: read-only preflight cannot prove assignment authorization on a future cluster. Deployment will attempt the new cluster-only installer grant and report Azure's actual error if rejected." >&2
 else
-    echo "Public image / preauthorized installer: no caller role assignments are requested. Existing Kubernetes administrator access is still required."
+    echo "No caller role assignments are requested. Actual Kubernetes administrator access is still checked after fetching credentials."
 fi
 for provider in Microsoft.ContainerService Microsoft.Network Microsoft.NetworkFunction \
     Microsoft.ServiceNetworking Microsoft.Compute; do
@@ -134,15 +147,18 @@ azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$L
     --node-count 2 --node-vm-size "$SYSTEM_SKU" --node-osdisk-size 64 \
     --network-plugin azure --enable-oidc-issuer --enable-workload-identity \
     --enable-gateway-api --enable-application-load-balancer \
-    --enable-aad --enable-azure-rbac --disable-local-accounts --generate-ssh-keys -o none
+    "${auth_arguments[@]}" --generate-ssh-keys -o none
 if "$BOOTSTRAP_INSTALLER"; then
     cluster_id="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query id -o tsv)"
     phase="new cluster administrator role assignment"
     azc role assignment create --assignee-object-id "$INSTALLER_OBJECT_ID" --assignee-principal-type "$INSTALLER_PRINCIPAL_TYPE" \
         --role "Azure Kubernetes Service RBAC Cluster Admin" --scope "$cluster_id" -o none
 fi
-azc aks get-credentials -g "$RESOURCE_GROUP" -n cpu-demo --file "$KUBECONFIG" -o none
-kubelogin convert-kubeconfig --login azurecli --kubeconfig "$KUBECONFIG"
+phase="cluster credentials"
+azc aks get-credentials -g "$RESOURCE_GROUP" -n cpu-demo --file "$KUBECONFIG" "${credential_arguments[@]}" -o none
+if [[ "$AUTH_MODE" == entra-rbac ]]; then
+    kubelogin convert-kubeconfig --login azurecli --kubeconfig "$KUBECONFIG"
+fi
 wait_resource() {
     local resource="$1"
     for ((i=0; i<100; i++)); do

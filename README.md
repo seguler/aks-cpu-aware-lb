@@ -151,6 +151,26 @@ installer must still pass Kubernetes authorization. Supplying an object ID uses 
 [`--assignee-object-id`/`--assignee-principal-type` arguments](https://learn.microsoft.com/cli/azure/role/assignment#az-role-assignment-create);
 it avoids an unnecessary directory lookup, not Azure authorization or Conditional Access.
 
+### Explicit test-only local administrator mode
+
+The recommended customer path above retains Entra + Azure RBAC with local accounts
+disabled. For a **new disposable test cluster only**, an operator may explicitly select:
+
+```bash
+export AUTH_MODE=local-admin
+bash scripts/deploy.sh --preflight-only
+bash scripts/deploy.sh --confirm-costs
+```
+
+This keeps Entra integration enabled, but enables local accounts, omits Azure RBAC
+and its user assignment, and uses `az aks get-credentials --admin`. Azure must
+authorize listing cluster administrator credentials and organizational policy must
+permit local accounts. The kubeconfig contains an administrative client credential:
+protect it and delete it during cleanup. This is **not** an automatic fallback,
+not the normal user `get-credentials` flow, and not a way to bypass required policy.
+Actual policy/credential failures trigger scoped cleanup. Unset `AUTH_MODE` to return
+to the recommended path.
+
 **If adapting this sample to a private registry:** AKS also supports a
 [pre-created kubelet identity](https://learn.microsoft.com/azure/aks/pre-created-kubelet-managed-identity).
 An administrator can preauthorize it to pull from an existing registry and grant the

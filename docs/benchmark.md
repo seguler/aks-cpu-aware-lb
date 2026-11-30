@@ -2,45 +2,29 @@
 
 ## Validation status
 
-**Live AKS routing/benchmark validation is not complete.** Two authorized
-disposable deployment attempts built/pushed the real container through ACR.
-The first was denied by a policy requiring Microsoft Entra authentication.
-The second enabled Entra/Azure RBAC but failed the `--attach-acr` role assignment:
-`Could not create a role assignment for ACR. Are you an Owner on this subscription?`
-The execution identity had Contributor, without advertised
-`Microsoft.Authorization/roleAssignments/write`. All newly created resource
-groups were deleted and verified; no benchmark measurements were collected.
-The deployment script supports policy-compliant Entra authentication.
-A subsequent environment was checked **read-only**, not deployed. The authenticated
-Windows caller's complete subscription-parent permission response did not advertise
-role-assignment writes; this is **not an observed deployment authorization denial**
-or proof about all child scopes. The native Linux CLI could not acquire a fresh
-token (`AADSTS700082`), so its active principal's permissions were not established.
-Provider/preview prerequisites also remained outstanding. No new billable deployment
-was attempted. The operational sample is now Bash/Linux-first; its preflight checks
-native authentication/context and reports these limitations rather than equating
-a negative preflight with an Azure denial.
+**Live AKS routing/benchmark validation is not complete.** On November 30, 2026,
+the native Bash deployment created an AKS 1.36.5 cluster in West US 2 with
+Microsoft Entra authentication, Azure RBAC and local accounts disabled.
+Automatic discovery of the installing user succeeded without Microsoft Graph.
+The next operation attempted the real **Azure Kubernetes Service RBAC Cluster Admin**
+assignment for that user at the new cluster scope. Azure returned **`AuthorizationFailed`**
+for **`Microsoft.Authorization/roleAssignments/write`**.
+This is an observed rejection of that specific operation, not an inference from
+subscription-parent permission listings or a conclusion about every possible scope.
+Credentials, workload deployment and measurements were not reached.
 
-A later native login refresh allowed ARM reads and confirmed the required registrations,
-regional SKUs and quota. The sample's ACR assignment capability remained unestablished;
-no deployment was attempted. An unnecessary installer Graph lookup was then removed:
-bootstrap accepts an explicit tenant-local installer object ID, or a preauthorized
-administrator can skip that convenience grant. Actual Kubernetes administrator access
-is still checked before installing resources. These changes do not authorize ACR pulls,
-create permissions, bypass organizational authentication policies, or constitute a
-live routing/benchmark result.
+The script immediately invoked scoped cleanup; both the disposable group and its
+managed node group were subsequently verified absent. The default flow is now
+**create cluster -> grant current user -> get credentials -> deploy**.
+Preflight does not block based on speculative assignment-permission evidence;
+actual Azure errors remain visible. A preauthorized installer can skip the grant
+with `BOOTSTRAP_INSTALLER=false`, but must still pass actual Kubernetes access checks.
+Do not disable authentication or organizational policy to work around a rejected grant.
 
-The default deployment now uses the verified, digest-pinned public image of this
-same instrumented backend. ACR creation and `--attach-acr` are removed, so their
-role assignment no longer gates this path. Installer Kubernetes administrator
-access remains necessary; no Azure Contributor-to-Kubernetes-admin inference is made.
-Public image verification is not a live gateway redistribution benchmark.
-Default bootstrap now discovers the current installing user from an ARM-accepted
-token automatically, without Graph or manual object-ID entry. This removes an input
-step, not the need for Azure to authorize the new cluster-access assignment.
-Assignment permission inference is advisory, not a deployment gate: the script
-creates the cluster, attempts the real cluster-only grant, fetches credentials and
-checks actual Kubernetes access. A real failure triggers immediate scoped cleanup.
+The public, digest-pinned image contains the real instrumented backend and was
+verified through anonymous pulls and image-content inspection. This path does not
+create ACR or request `AcrPull`. Earlier disposable attempts exposed Entra-policy
+and ACR-assignment setup issues; neither produced live benchmark data.
 
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux

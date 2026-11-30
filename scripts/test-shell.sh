@@ -58,6 +58,7 @@ chmod +x "$temporary/bin/python3"
 for tool in kubectl kubelogin; do
     cat >"$temporary/bin/$tool" <<'MOCK'
 #!/usr/bin/env bash
+printf '%s %s\n' "${0##*/}" "$*" >>"$MOCK_CALLS"
 [[ "${MOCK_PROVISION:-}" == true && "${0##*/}" == kubelogin ]] && exit 0
 exit 99
 MOCK
@@ -79,7 +80,7 @@ bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout" 2>"$tempora
 grep -q 'Warning: read-only preflight cannot prove assignment authorization' "$temporary/stderr"
 : >"$MOCK_CALLS"
 BOOTSTRAP_INSTALLER=false bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
-grep -q 'no caller role assignments are requested' "$temporary/stdout"
+grep -q 'No caller role assignments are requested' "$temporary/stdout"
 if grep -q '/permissions?' "$MOCK_CALLS"; then
     echo "Public image / preauthorized installer unexpectedly required assignment-write evidence." >&2; exit 1
 fi
@@ -158,6 +159,10 @@ BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID="$fixture_object_id" \
     expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q -- "role assignment create --assignee-object-id $fixture_object_id --assignee-principal-type User" "$MOCK_CALLS"
 grep -q 'Installer does not have cluster-administrator access' "$temporary/stderr"
+grep -q -- 'aks create .*--enable-aad --enable-azure-rbac --disable-local-accounts' "$MOCK_CALLS"
+if grep -q -- 'aks get-credentials .*--admin' "$MOCK_CALLS"; then
+    echo "Recommended Entra-RBAC mode unexpectedly requested local-admin credentials." >&2; exit 1
+fi
 : >"$MOCK_CALLS"
 BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID='' \
     expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
@@ -178,4 +183,15 @@ fi
 export MOCK_MODE=cleanup-failure
 expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q 'Automatic cleanup failed' "$temporary/stderr"
+: >"$MOCK_CALLS"
+export MOCK_MODE=allow
+AUTH_MODE=local-admin INSTALLER_OBJECT_ID='' expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q -- 'aks get-credentials .*--admin' "$MOCK_CALLS"
+grep -q -- 'aks create .*--enable-aad' "$MOCK_CALLS"
+grep -q 'Installer does not have cluster-administrator access' "$temporary/stderr"
+if grep -Eq 'role assignment create|identity-discovery|--enable-azure-rbac|--disable-local-accounts|kubelogin convert' "$MOCK_CALLS"; then
+    echo "Explicit local-admin fixture used the Entra-RBAC bootstrap path." >&2; exit 1
+fi
+AUTH_MODE=invalid expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
+grep -q 'AUTH_MODE must be' "$temporary/stderr"
 echo "Bash safety fixtures passed: advisory preflight, automatic grant, actual rejection cleanup, cost/preview guards and authentication failures."
