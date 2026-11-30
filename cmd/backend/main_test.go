@@ -37,6 +37,7 @@ func TestInvalidTelemetry(t *testing.T) {
 		func(n *node, m *metrics) { m.Timestamp = now.Add(6 * time.Second) },
 		func(n *node, m *metrics) { m.Window = "0s" },
 		func(n *node, m *metrics) { m.Window = "bogus" },
+		func(n *node, m *metrics) { m.Window = "2m0.000000001s" },
 		func(n *node, m *metrics) { n.Status.Capacity["cpu"] = "0" },
 		func(n *node, m *metrics) { m.Usage["cpu"] = "NaN" },
 		func(n *node, m *metrics) { m.Usage["cpu"] = "5" },
@@ -48,6 +49,18 @@ func TestInvalidTelemetry(t *testing.T) {
 		s, err := cpuSample(n, m, now)
 		if err == nil || s.CPU != nil {
 			t.Fatalf("invalid telemetry accepted: %+v %v", s, err)
+		}
+	}
+}
+
+func TestNodeMetricsWindowAllowsMinuteScrapeJitter(t *testing.T) {
+	now := time.Now()
+	for _, window := range []string{"1m0.084s", "1m0.119s", "2m"} {
+		n, m := fixture(now.Add(-30 * time.Second))
+		m.Window = window
+		s, err := cpuSample(n, m, now)
+		if err != nil || s.CPU == nil || *s.CPU != 0.25 {
+			t.Fatalf("fresh minute-scrape sample rejected: window %s, error %v", window, err)
 		}
 	}
 }

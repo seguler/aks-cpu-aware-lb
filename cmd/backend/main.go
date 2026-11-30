@@ -23,6 +23,7 @@ import (
 )
 
 const freshness = 60 * time.Second
+const maxMetricWindow = 2 * time.Minute
 const rateWindow = 30 * time.Second
 
 type metrics struct {
@@ -88,7 +89,7 @@ func cpuSample(n node, m metrics, now time.Time) (sample, error) {
 		return s, err
 	}
 	window, err := time.ParseDuration(m.Window)
-	if err != nil || window <= 0 || window > freshness || m.Timestamp.IsZero() ||
+	if err != nil || window <= 0 || window > maxMetricWindow || m.Timestamp.IsZero() ||
 		now.Sub(m.Timestamp) > freshness || m.Timestamp.After(now.Add(5*time.Second)) {
 		return s, errors.New("invalid or stale NodeMetrics interval")
 	}

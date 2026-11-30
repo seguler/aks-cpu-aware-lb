@@ -245,6 +245,9 @@ Metrics poll every 10 seconds. Completed request/error rates use an actual elaps
 rolling 30-second interval, excluding probes/unauthorized traffic. During warmup,
 with zero/out-of-range/missing CPU, failed API reads, or metrics over 60 seconds
 old, the backend **omits ORCA** and exposes the reason in JSON/logs.
+Timestamp freshness is separate from the CPU averaging window: windows up to two
+minutes accommodate normal jitter around AKS's one-minute scrape interval
+(live samples included `1m0.084s`), without accepting older timestamps.
 The gateway may retain last valid weights until the configured **30-second
 expiration**, then uses native equal-weight fallback; recovered metrics need a
 **10-second blackout** before reuse. CPU and request-rate windows differ; this
