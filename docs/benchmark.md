@@ -24,6 +24,10 @@ one D2s_v5 and one D4s_v5 backend node, one backend pod per node. Work, image,
 placement and 32 closed-loop clients were unchanged across phases; no extra CPU
 burn worker was used. Each phase discarded 60 seconds warmup and measured 90 seconds,
 with alternating strategy order. Measurement ran **21:00:19-21:15:46 UTC**.
+Teardown started immediately afterward. Both the disposable resource group and
+its managed node group were verified **absent at 21:31:26 UTC**, through native Linux
+cleanup and independent ARM reads, before the original cleanup deadline.
+The generated administrator kubeconfig was removed; shared registrations were retained.
 
 **Interpretation and limits:** redistribution toward the larger backend occurred in
 all three trials. Aggregate successful throughput was **195.35 RPS** for round robin
