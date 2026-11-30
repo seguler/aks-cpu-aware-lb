@@ -21,6 +21,7 @@ jobs:
         for file in scripts/*.sh; do bash -n "$file"; done
         shellcheck scripts/*.sh
         bash scripts/test-shell.sh
+        python3 -m unittest discover -s scripts -p 'test_*.py'
     - name: Released CRD and core Kubernetes schemas
       run: bash scripts/check-manifests.sh
     - name: Build and inspect runtime image

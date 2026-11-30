@@ -27,6 +27,7 @@ SMALL_SKU="${SMALL_SKU:-Standard_D2s_v5}"
 LARGE_SKU="${LARGE_SKU:-Standard_D4s_v5}"
 SYSTEM_SKU="${SYSTEM_SKU:-Standard_D4s_v5}"
 BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-false}"
+INSTALLER_PRINCIPAL_TYPE="${INSTALLER_PRINCIPAL_TYPE:-User}"
 BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
 [[ "$BACKEND_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || {
     echo "BACKEND_IMAGE must be a verified public GHCR image pinned by SHA256 digest." >&2; exit 2;
@@ -35,9 +36,16 @@ BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
     echo "BOOTSTRAP_INSTALLER must be true or false." >&2; exit 2;
 }
 if "$BOOTSTRAP_INSTALLER"; then
-    [[ "${INSTALLER_OBJECT_ID:-}" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || {
-        echo "Set INSTALLER_OBJECT_ID to the installing user's object ID in the selected tenant, or BOOTSTRAP_INSTALLER=false for an already authorized cluster administrator." >&2; exit 2;
+    [[ "$INSTALLER_PRINCIPAL_TYPE" == User || "$INSTALLER_PRINCIPAL_TYPE" == Group || "$INSTALLER_PRINCIPAL_TYPE" == ServicePrincipal ]] || {
+        echo "INSTALLER_PRINCIPAL_TYPE must be User, Group or ServicePrincipal." >&2; exit 2;
     }
+    if [[ -n "${INSTALLER_OBJECT_ID:-}" ]]; then
+        [[ "$INSTALLER_OBJECT_ID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || {
+            echo "Set INSTALLER_OBJECT_ID to a valid tenant-local object ID, or omit it for automatic current-user discovery." >&2; exit 2;
+        }
+    elif [[ "$INSTALLER_PRINCIPAL_TYPE" != User ]]; then
+        echo "Non-User installer bootstrap requires an explicit INSTALLER_OBJECT_ID." >&2; exit 2
+    fi
 fi
 [[ "$RESOURCE_GROUP" =~ ^[a-zA-Z0-9-]+$ ]] || {
     echo "Invalid resource-group name." >&2; exit 2;
@@ -85,6 +93,10 @@ group_exists="$(azc group exists --name "$RESOURCE_GROUP" -o tsv)"
     echo "Refusing to reuse an existing resource group." >&2; exit 1;
 }
 if "$BOOTSTRAP_INSTALLER"; then
+if [[ -z "${INSTALLER_OBJECT_ID:-}" ]]; then
+    command -v python3 >/dev/null || { echo "Automatic installer discovery requires Python 3." >&2; exit 2; }
+    INSTALLER_OBJECT_ID="$(python3 "$ROOT/scripts/installer_identity.py" "$subscription_id")"
+fi
 permission_endpoint="https://management.azure.com/subscriptions/$subscription_id/providers/Microsoft.Authorization/permissions"
 permission_url="$permission_endpoint?api-version=2022-04-01"
 permissions='[]'
@@ -166,7 +178,7 @@ azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$L
 if "$BOOTSTRAP_INSTALLER"; then
     cluster_id="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query id -o tsv)"
     phase="new cluster administrator role assignment"
-    azc role assignment create --assignee-object-id "$INSTALLER_OBJECT_ID" --assignee-principal-type User \
+    azc role assignment create --assignee-object-id "$INSTALLER_OBJECT_ID" --assignee-principal-type "$INSTALLER_PRINCIPAL_TYPE" \
         --role "Azure Kubernetes Service RBAC Cluster Admin" --scope "$cluster_id" -o none
 fi
 azc aks get-credentials -g "$RESOURCE_GROUP" -n cpu-demo --file "$KUBECONFIG" -o none

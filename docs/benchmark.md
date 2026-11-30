@@ -36,6 +36,9 @@ same instrumented backend. ACR creation and `--attach-acr` are removed, so their
 role assignment no longer gates this path. Installer Kubernetes administrator
 access remains necessary; no Azure Contributor-to-Kubernetes-admin inference is made.
 Public image verification is not a live gateway redistribution benchmark.
+Optional bootstrap now discovers the current installing user from an ARM-accepted
+token automatically, without Graph or manual object-ID entry. This removes an input
+step, not the need for Azure to authorize the new cluster-access assignment.
 
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux

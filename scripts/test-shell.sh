@@ -52,6 +52,17 @@ case "$1 $2" in
 esac
 MOCK
 chmod +x "$temporary/bin/az"
+cat >"$temporary/bin/python3" <<'MOCK'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+[[ "$1" == */installer_identity.py && "$2" == fixture-subscription ]] || exit 99
+echo identity-discovery >>"$MOCK_CALLS"
+if [[ "${MOCK_MODE:-}" == rejected-identity ]]; then
+    echo "fixture-ARM-rejected-identity" >&2; exit 1
+fi
+printf '%s\n' "$FIXTURE_INSTALLER_ID"
+MOCK
+chmod +x "$temporary/bin/python3"
 for tool in kubectl kubelogin; do
     cat >"$temporary/bin/$tool" <<'MOCK'
 #!/usr/bin/env bash
@@ -65,6 +76,7 @@ export SUBSCRIPTION=fixture-subscription RESOURCE_GROUP=fixture-demo REGISTRY=fi
 export BOOTSTRAP_INSTALLER=true
 fixture_object_id="$(printf '%08d-%04d-%04d-%04d-%012d' 0 0 0 0 0)"
 export INSTALLER_OBJECT_ID="$fixture_object_id"
+export FIXTURE_INSTALLER_ID="$fixture_object_id"
 expect_failure() {
     if "$@" >"$temporary/stdout" 2>"$temporary/stderr"; then
         echo "Expected failure did not occur." >&2; exit 1
@@ -84,6 +96,15 @@ grep -q 'pinned by SHA256 digest' "$temporary/stderr"
 export MOCK_MODE=allow
 bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
 grep -q 'No resources created' "$temporary/stdout"
+INSTALLER_OBJECT_ID='' bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
+grep -q 'identity-discovery' "$MOCK_CALLS"
+INSTALLER_OBJECT_ID='' INSTALLER_PRINCIPAL_TYPE=ServicePrincipal \
+    expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
+grep -q 'Non-User installer bootstrap requires an explicit' "$temporary/stderr"
+export MOCK_MODE=rejected-identity
+INSTALLER_OBJECT_ID='' expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
+grep -q 'fixture-ARM-rejected-identity' "$temporary/stderr"
+export MOCK_MODE=allow
 BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID=invalid \
     expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'Set INSTALLER_OBJECT_ID' "$temporary/stderr"
@@ -147,4 +168,12 @@ BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID="$fixture_object_id" \
     expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q -- "role assignment create --assignee-object-id $fixture_object_id --assignee-principal-type User" "$MOCK_CALLS"
 grep -q 'Installer does not have cluster-administrator access' "$temporary/stderr"
+: >"$MOCK_CALLS"
+BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID='' \
+    expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q -- "role assignment create --assignee-object-id $fixture_object_id --assignee-principal-type User" "$MOCK_CALLS"
+: >"$MOCK_CALLS"
+INSTALLER_PRINCIPAL_TYPE=ServicePrincipal \
+    expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q -- "role assignment create --assignee-object-id $fixture_object_id --assignee-principal-type ServicePrincipal" "$MOCK_CALLS"
 echo "Bash safety fixtures passed: permission exclusions, read-only preflight, cost/preview guards, authentication failures and scoped cleanup."

@@ -31,6 +31,7 @@ instantaneous least-CPU scheduler**, and no particular traffic split is guarante
   `jq`, `kubectl` and `kubelogin`; **Go 1.26+** for the benchmark. Docker is
   unnecessary: the verified backend image is prebuilt. Azure Cloud Shell Bash or an authenticated
   Linux/WSL terminal works. Sign in with `az login`; never commit credentials.
+  Optional automatic installer bootstrap also uses **Python 3** (standard library).
 - Supported region, available non-burstable Linux VM SKUs, quota for 14 vCPUs
   (allow upgrade headroom). Defaults: **West US 2**, two D4s_v5 system nodes,
   D2s_v5 + D4s_v5 user nodes. Change SKUs to examine the customer's hardware.
@@ -64,7 +65,7 @@ export KUBERNETES_VERSION='<exact supported AKS patch from get-versions>'
 # Default: use an installer already authorized through inherited cluster-admin access.
 # To explicitly bootstrap instead (requires role-assignment authorization):
 # export BOOTSTRAP_INSTALLER=true
-# export INSTALLER_OBJECT_ID='<installing user object ID in the selected tenant>'
+# The current installing user's tenant-local object ID is discovered automatically.
 az account set --subscription "$SUBSCRIPTION"
 az extension add --name aks-preview --upgrade
 az extension add --name alb --upgrade
@@ -100,8 +101,12 @@ backend + gateway + policy. It refuses to reuse an existing group.
 if installer bootstrap is enabled**,
 registered providers/features, valid Linux authentication and tenant/user context.
 It does not call Microsoft Graph or require directory-read access.
-`INSTALLER_OBJECT_ID` is an explicit tenant-local **User** principal for the optional
-bootstrap, not proof of identity or authorization; Azure still authorizes the grant.
+When bootstrap is enabled, the script obtains the native CLI ARM token for the selected
+subscription, requires ARM to accept that **exact token** in a read-only request,
+and verifies the returned subscription/tenant, token validity, delegated User context
+and GUID-shaped `oid`. It uses that tenant-local object ID automatically; decoding
+unvalidated claims alone is not authentication. Tokens stay in memory, never logs,
+environment variables, command arguments or files.
 It does **not** prove quota,
 SKU availability or policy compliance. Deployment never registers shared settings
 automatically. ARM operations explicitly target `SUBSCRIPTION`.
@@ -116,8 +121,9 @@ The system pool uses two nodes with at least four vCPUs each, per
 Deployment enables Microsoft Entra authentication/Azure RBAC and disables local
 accounts. By default (`BOOTSTRAP_INSTALLER=false`), no installer grant is attempted:
 the authenticated installer must already have inherited cluster-administrator access.
-With explicit `BOOTSTRAP_INSTALLER=true`, the script grants `INSTALLER_OBJECT_ID`
-cluster-admin on **only the new cluster**, provided Azure authorizes the operation.
+With explicit `BOOTSTRAP_INSTALLER=true`, the script automatically grants the discovered
+current user cluster-admin on **only the new cluster**, provided Azure authorizes the
+operation. Creating AKS does not itself authorize this separate grant.
 Both modes check actual Kubernetes administrator authorization after cluster creation,
 before installing sample resources; a preflight cannot prove access to a future cluster.
 RBAC propagation can take several minutes. Some subscriptions require Entra by
@@ -136,7 +142,12 @@ An existing appropriately authorized installer would not need that extra grant.
 Enabling bootstrap checks all advertised subscription-parent permission pages;
 missing assignment-write evidence stops before billing, but is **not** a demonstrated
 authorization denial or proof about every child scope.
-Supplying an object ID uses the supported
+For an explicitly chosen different installer, set `INSTALLER_OBJECT_ID` locally and
+optionally `INSTALLER_PRINCIPAL_TYPE=User|Group|ServicePrincipal` (default `User`).
+Automatic discovery accepts only a delegated User login; a service-principal login
+must use the explicit correctly typed override, never a fabricated User identity.
+An override is configuration, not proof of identity/access; the actual current
+installer must still pass Kubernetes authorization. Supplying an object ID uses the supported
 [`--assignee-object-id`/`--assignee-principal-type` arguments](https://learn.microsoft.com/cli/azure/role/assignment#az-role-assignment-create);
 it avoids an unnecessary directory lookup, not Azure authorization or Conditional Access.
 
