@@ -77,12 +77,35 @@ azc() { az "$@" --subscription "$SUBSCRIPTION" --only-show-errors; }
 kc() { kubectl --kubeconfig "$KUBECONFIG" "$@"; }
 created=false
 phase=preflight
+diagnose_gateway() {
+    local managed api_version alb_ids alb_id
+    kc get gateway,httproute,applicationloadbalancer,backendloadbalancingpolicy -n cpu-aware -o yaml ||
+        echo "Could not read all Kubernetes routing diagnostics." >&2
+    kc logs -n kube-system deployment/alb-controller --all-pods=true --all-containers=true --tail=100 ||
+        echo "Could not read all managed ALB controller logs." >&2
+    managed="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query nodeResourceGroup -o tsv)" || return
+    api_version="$(azc provider show --namespace Microsoft.ServiceNetworking \
+        --query "resourceTypes[?resourceType=='trafficControllers'].apiVersions[] | [? !contains(@, 'preview')] | [0]" -o tsv)" || return
+    [[ "$api_version" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || {
+        echo "Could not resolve a stable AGC diagnostics API version." >&2; return 1;
+    }
+    alb_ids="$(azc resource list -g "$managed" --resource-type Microsoft.ServiceNetworking/trafficControllers \
+        --query '[].id' -o tsv)" || return
+    [[ -n "$alb_ids" ]] || { echo "No AGC resource is available for association diagnostics." >&2; return 1; }
+    while IFS= read -r alb_id; do
+        azc rest --method get --url "https://management.azure.com$alb_id/associations?api-version=$api_version" -o json || return
+    done <<<"$alb_ids"
+}
 on_exit() {
     local status=$?
     unset DEMO_TOKEN
     if (( status != 0 )); then
         echo "Failed during $phase; remaining deployment steps were not run." >&2
         if "$created"; then
+            if [[ "$phase" == "managed controller and Kubernetes resources" ]]; then
+                echo "Capturing routing/controller/association status BEFORE teardown. Keep these diagnostics private." >&2
+                if ! diagnose_gateway; then echo "Some gateway diagnostics could not be collected." >&2; fi
+            fi
             echo "Removing this attempt's NEW disposable resources." >&2
             if ! SUBSCRIPTION="$SUBSCRIPTION" RESOURCE_GROUP="$RESOURCE_GROUP" LOCATION="$LOCATION" \
                 bash "$ROOT/scripts/cleanup.sh" --confirm-delete; then
@@ -219,6 +242,6 @@ printf '%s\n' "$gateway" | kc apply -f -
 kc apply --dry-run=server --validate=strict -f "$ROOT/k8s/policy.yaml"
 kc apply -f "$ROOT/k8s/policy.yaml"
 kc wait --for=condition=Deployment applicationloadbalancer/demo -n cpu-aware --timeout=600s
-kc wait --for=condition=Programmed gateway/demo -n cpu-aware --timeout=300s
+kc wait --for=condition=Programmed gateway/demo -n cpu-aware --timeout=1200s
 kc get gateway,httproute,backendloadbalancingpolicy -n cpu-aware
 echo "Deployment ready. Verify current-generation route/policy conditions before benchmarking."

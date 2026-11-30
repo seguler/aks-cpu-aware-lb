@@ -21,6 +21,21 @@ actual Azure errors remain visible. A preauthorized installer can skip the grant
 with `BOOTSTRAP_INSTALLER=false`, but must still pass actual Kubernetes access checks.
 Do not disable authentication or organizational policy to work around a rejected grant.
 
+An explicitly authorized **test-only local-admin** retry retained managed Entra
+integration, enabled local accounts and omitted Azure RBAC. Actual administrator
+credentials worked; both heterogeneous user pools and two backend pods became
+ready. The installed ALB Controller was **1.11.7**, and the native load-aware policy
+was `Accepted=True`/`ResolvedRefs=True` at its current generation.
+However, the original five-minute Gateway `Programmed` wait timed out before
+measurement. Scoped ARM activity showed the gateway resource creation succeeded,
+then its association write was accepted and remained in progress at the cutoff;
+there was no observed provider authorization failure in that evidence.
+Cleanup removed the new disposable and managed groups, including the AGC resource.
+The Gateway wait is now bounded at **20 minutes**, rather than prematurely stopping
+at five; this longer wait has **not** been validated in a subsequent live run.
+This proves the test-only access/deployment steps, **not** live routing,
+ORCA weight consumption or redistribution. No measured A/B results exist yet.
+
 The public, digest-pinned image contains the real instrumented backend and was
 verified through anonymous pulls and image-content inspection. This path does not
 create ACR or request `AcrPull`. Earlier disposable attempts exposed Entra-policy

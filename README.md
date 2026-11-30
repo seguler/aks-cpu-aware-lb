@@ -90,7 +90,9 @@ bash scripts/deploy.sh --preflight-only
 bash scripts/deploy.sh --confirm-costs
 ```
 
-Allow 15–30 minutes. The script uses the verified
+Allow 20–45 minutes, including initial gateway association provisioning. The
+Gateway `Programmed` wait is bounded at 20 minutes; an ALB `Deployment` condition
+alone does not mean its association or frontend is ready. The script uses the verified
 [digest-pinned public backend](scripts/backend-image.txt), creates a new cluster
 with **Azure CNI and AKS-managed VNet**, enables OIDC/workload identity and managed
 Gateway API/ALB add-ons, grants your user cluster-admin at the new cluster scope,
@@ -142,6 +144,9 @@ it does not reject deployment based on inferred subscription-parent permissions.
 If the actual grant or Kubernetes access fails, the original error is reported
 and the script immediately invokes scoped cleanup of this new disposable group.
 Keep an independent cleanup timer too, in case the terminal or machine stops.
+Gateway-stage failures first print Gateway/HTTPRoute/ALB/policy status, managed
+controller logs and Azure AGC association status **before** cleanup. These diagnostics
+can contain resource identifiers: keep them private rather than committing raw logs.
 For an explicitly chosen different installer, set `INSTALLER_OBJECT_ID` locally and
 optionally `INSTALLER_PRINCIPAL_TYPE=User|Group|ServicePrincipal` (default `User`).
 Automatic discovery accepts only a delegated User login; a service-principal login

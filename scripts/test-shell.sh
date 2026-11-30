@@ -26,7 +26,17 @@ case "$1 $2" in
     "account get-access-token")
         if [[ "${MOCK_MODE:-}" == expired-login ]]; then echo "fixture-auth-expired" >&2; exit 1; fi
         echo fixture-tenant ;;
-    "provider show") echo Registered ;;
+    "provider show")
+        if [[ "$*" == *"resourceTypes"* ]]; then echo 2025-03-01; else echo Registered; fi ;;
+    "network vnet")
+        [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
+        echo '[{"subnets":[{"name":"aks-appgateway","id":"fixture-subnet"}]}]' ;;
+    "resource list")
+        [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
+        echo /subscriptions/fixture-subscription/resourceGroups/fixture-cluster/providers/Microsoft.ServiceNetworking/trafficControllers/fixture ;;
+    "rest --method")
+        [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
+        echo fixture-association-status ;;
     "feature show")
         if [[ "${MOCK_MODE:-}" == missing-preview && "$*" == *ApplicationLoadBalancerPreview* ]]; then
             echo NotRegistered
@@ -59,6 +69,16 @@ for tool in kubectl kubelogin; do
     cat >"$temporary/bin/$tool" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >>"$MOCK_CALLS"
+if [[ "${MOCK_MODE:-}" == gateway-timeout && "${0##*/}" == kubectl ]]; then
+    case "$*" in
+        *"get crd backendloadbalancingpolicy.alb.networking.azure.io -o json")
+            echo '{"spec":{"versions":[{"name":"v1","schema":{"openAPIV3Schema":{"properties":{"spec":{"properties":{"loadBalancing":{"properties":{"strategy":{"enum":["load-aware"]}}}}}}}}}]}}' ;;
+        *"wait --for=condition=Programmed"*)
+            echo fixture-gateway-timeout >&2; exit 1 ;;
+        *"-f -") cat >/dev/null ;;
+    esac
+    exit 0
+fi
 [[ "${MOCK_PROVISION:-}" == true && "${0##*/}" == kubelogin ]] && exit 0
 exit 99
 MOCK
@@ -194,4 +214,14 @@ if grep -Eq 'role assignment create|identity-discovery|--enable-azure-rbac|--dis
 fi
 AUTH_MODE=invalid expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'AUTH_MODE must be' "$temporary/stderr"
+: >"$MOCK_CALLS"
+export MOCK_MODE=gateway-timeout
+AUTH_MODE=local-admin expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q fixture-gateway-timeout "$temporary/stderr"
+grep -q fixture-association-status "$temporary/stdout"
+grep -q 'get gateway,httproute,applicationloadbalancer,backendloadbalancingpolicy' "$MOCK_CALLS"
+grep -q 'logs -n kube-system deployment/alb-controller --all-pods=true' "$MOCK_CALLS"
+diagnostic_line="$(grep -n '/associations?' "$MOCK_CALLS" | cut -d: -f1)"
+cleanup_line="$(grep -n scoped-cleanup "$MOCK_CALLS" | cut -d: -f1)"
+(( diagnostic_line < cleanup_line ))
 echo "Bash safety fixtures passed: advisory preflight, automatic grant, actual rejection cleanup, cost/preview guards and authentication failures."
