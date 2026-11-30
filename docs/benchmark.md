@@ -2,7 +2,47 @@
 
 ## Validation status
 
-**Live AKS routing/benchmark validation is not complete.** On November 30, 2026,
+**The live round-robin versus load-aware benchmark completed on November 30, 2026.**
+With one backend on each VM SKU, the D4s_v5 received **50.07%** of successful requests
+under native round robin versus **76.92%** under native load-aware routing, aggregated
+over three trials. All six phases had **zero request errors** and **zero leaked ORCA
+headers**. [Full sanitized measurements](benchmark-results.json).
+
+| Trial | Strategy | D4s_v5 share | D2s_v5 mean CPU | D4s_v5 mean CPU | Successful RPS | p95 ms | ORCA emitted |
+|---|---|---|---|---|---|---|---|
+| 1 | Round robin | 50.07% | 81.0% | 38.8% | 196.21 | 380.6 | 89.5% |
+| 1 | Load aware | 82.89% | 64.7% | 83.9% | 211.00 | 281.0 | 69.3% |
+| 2 | Load aware | 73.13% | 88.5% | 33.4% | 175.68 | 372.8 | 82.7% |
+| 2 | Round robin | 50.06% | 97.4% | 49.3% | 193.95 | 383.8 | 80.5% |
+| 3 | Round robin | 50.07% | 97.1% | 47.4% | 195.89 | 373.9 | 73.8% |
+| 3 | Load aware | 74.04% | 47.5% | 85.5% | 207.23 | 322.1 | 84.7% |
+
+This run used **West US 2, AKS 1.36.5, ALB Controller 1.11.7**, the pinned public
+backend image, and the explicitly authorized **test-only local-admin** mode with
+managed Entra integration retained. Placement was two D4s_v5 system nodes plus
+one D2s_v5 and one D4s_v5 backend node, one backend pod per node. Work, image,
+placement and 32 closed-loop clients were unchanged across phases; no extra CPU
+burn worker was used. Each phase discarded 60 seconds warmup and measured 90 seconds,
+with alternating strategy order. Measurement ran **21:00:19-21:15:46 UTC**.
+
+**Interpretation and limits:** redistribution toward the larger backend occurred in
+all three trials. Aggregate successful throughput was **195.35 RPS** for round robin
+and **197.97 RPS** for load aware, but load-aware trial 2 was slower than its paired
+baseline. This is **not evidence of a consistent throughput or latency improvement**,
+a guaranteed split, or exact instantaneous least-CPU scheduling.
+Only two or three distinct real NodeMetrics samples per node fell in each phase.
+CPU means describe sampled averaging windows, not per-request CPU. ORCA coverage
+was **69.3-89.5%**, rather than continuous: backend logs showed invalid/stale interval
+omissions, and the unchanged one-minute timestamp-freshness cutoff can leave gaps
+with one-minute metric collection. Native retention/expiration/fallback can therefore
+participate. The observed policy acceptance, fresh CPU/RPS emission and repeated
+A/B share differences support this limited routing result, not a fully isolated
+controller-weight calculation. The recommended Entra + Azure RBAC installer path
+was not successfully validated in this environment.
+
+### Earlier setup attempts and fixes
+
+On November 30, 2026,
 the native Bash deployment created an AKS 1.36.5 cluster in West US 2 with
 Microsoft Entra authentication, Azure RBAC and local accounts disabled.
 Automatic discovery of the installing user succeeded without Microsoft Graph.
@@ -38,8 +78,8 @@ slightly over one minute being wrongly rejected by the backend's one-minute
 timestamp-freshness limit. The corrected image separates those checks, allowing up
 to two minutes of averaging while keeping timestamps at most one minute old.
 Both SKUs then returned fresh real CPU/RPS with `orcaEmitted=true` through the gateway,
-which stripped the ORCA header as expected. This verifies emission and routing,
-**not** weight consumption or redistribution; A/B measurement is still pending.
+which stripped the ORCA header as expected. The full A/B run above started only
+after both backends passed this check on the corrected image.
 
 The public, digest-pinned image contains the real instrumented backend and was
 verified through anonymous pulls and image-content inspection. This path does not
@@ -49,8 +89,9 @@ and ACR-assignment setup issues; neither produced live benchmark data.
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux
 container build, released-CRD/core manifest validation and a local Gitleaks scan.
-Do not call this sample end-to-end proven until live routing and the A/B run
-complete with the documented permissions. No account/resource identifiers or
+The live test-only deployment and A/B run above supplement those synthetic tests;
+they do not validate every region, authentication mode or production scenario.
+No account/resource identifiers or
 raw Azure diagnostic output are published.
 
 ## A/B methodology

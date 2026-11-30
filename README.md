@@ -16,6 +16,13 @@ alone does not encode clock speed: request rate relative to utilization provides
 an effective capacity signal. This is adaptive weighted routing, **not an exact
 instantaneous least-CPU scheduler**, and no particular traffic split is guaranteed.
 
+**Measured live:** with one D2s_v5 and one D4s_v5 backend, native load-aware routing
+sent **76.92%** of requests to the D4s_v5 versus **50.07%** with round robin across
+three trials. No request errors; throughput improvement was not consistent.
+[Full measurements, CPU samples and limitations](docs/benchmark.md).
+The live run used the explicitly authorized test-only local-admin access mode,
+not the recommended Entra + Azure RBAC installer path.
+
 ## Before you start
 
 - A disposable Azure environment and permission to create AKS and networking.
