@@ -32,9 +32,14 @@ then its association write was accepted and remained in progress at the cutoff;
 there was no observed provider authorization failure in that evidence.
 Cleanup removed the new disposable and managed groups, including the AGC resource.
 The Gateway wait is now bounded at **20 minutes**, rather than prematurely stopping
-at five; this longer wait has **not** been validated in a subsequent live run.
-This proves the test-only access/deployment steps, **not** live routing,
-ORCA weight consumption or redistribution. No measured A/B results exist yet.
+at five. A subsequent authorized run reached Gateway and HTTPRoute `Programmed=True`
+at the current generation. Live probing then exposed ordinary NodeMetrics windows
+slightly over one minute being wrongly rejected by the backend's one-minute
+timestamp-freshness limit. The corrected image separates those checks, allowing up
+to two minutes of averaging while keeping timestamps at most one minute old.
+Both SKUs then returned fresh real CPU/RPS with `orcaEmitted=true` through the gateway,
+which stripped the ORCA header as expected. This verifies emission and routing,
+**not** weight consumption or redistribution; A/B measurement is still pending.
 
 The public, digest-pinned image contains the real instrumented backend and was
 verified through anonymous pulls and image-content inspection. This path does not
