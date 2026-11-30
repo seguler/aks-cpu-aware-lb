@@ -63,6 +63,11 @@ export RESOURCE_GROUP="cpu-lb-demo-$(date +%Y%m%d%H%M%S)"
 export REGISTRY="cpulbdemo$(openssl rand -hex 4)"
 export LOCATION=westus2
 export KUBERNETES_VERSION='<exact supported AKS patch from get-versions>'
+# Your installing user's object ID in this subscription's tenant, not an app/client ID.
+# Obtain it from your Entra profile or administrator; keep it in local configuration.
+export INSTALLER_OBJECT_ID='<installer user object ID>'
+# Already authorized to administer newly created clusters through inherited access?
+# export BOOTSTRAP_INSTALLER=false  # omit INSTALLER_OBJECT_ID and the convenience grant
 az account set --subscription "$SUBSCRIPTION"
 az extension add --name aks-preview --upgrade
 az extension add --name alb --upgrade
@@ -95,6 +100,9 @@ Gateway API/ALB add-ons, adds two labeled/tainted user pools, and installs the
 backend + gateway + policy. It refuses to reuse an existing group.
 `--preflight-only` is read-only and checks tools, advertised role permissions,
 registered providers/features, valid Linux authentication and tenant/user context.
+It does not call Microsoft Graph or require directory-read access.
+`INSTALLER_OBJECT_ID` is an explicit tenant-local **User** principal for the optional
+bootstrap, not proof of identity or authorization; Azure still authorizes the grant.
 It does **not** prove quota,
 SKU availability or policy compliance. Deployment never registers shared settings
 automatically. ARM operations explicitly target `SUBSCRIPTION`.
@@ -107,7 +115,11 @@ availability/quota; use non-burstable SKUs and keep the two backend SKUs differe
 The system pool uses two nodes with at least four vCPUs each, per
 [AKS system-pool requirements](https://learn.microsoft.com/azure/aks/use-system-pools).
 Deployment enables Microsoft Entra authentication/Azure RBAC, disables local
-accounts and grants the signed-in user cluster-admin on **only the new cluster**.
+accounts and, by default, grants `INSTALLER_OBJECT_ID` cluster-admin on **only the
+new cluster**. With `BOOTSTRAP_INSTALLER=false`, no installer grant is attempted:
+the authenticated installer must already have inherited cluster-administrator access.
+Both modes check actual Kubernetes administrator authorization after cluster creation,
+before installing sample resources; a preflight cannot prove access to a future cluster.
 RBAC propagation can take several minutes. Some subscriptions require Entra by
 policy; never bypass policy with exemption tags.
 
@@ -123,6 +135,21 @@ choice to install cluster-scoped Kubernetes RBAC, not an AGC add-on requirement.
 An existing appropriately authorized installer would not need that extra grant.
 `--attach-acr` does create a kubelet role assignment and has its own documented
 [permission prerequisites](https://learn.microsoft.com/azure/aks/cluster-container-registry-integration).
+Skipping installer bootstrap does **not** remove this ACR requirement or the preflight
+guard. Supplying an object ID uses the supported
+[`--assignee-object-id`/`--assignee-principal-type` arguments](https://learn.microsoft.com/cli/azure/role/assignment#az-role-assignment-create);
+it avoids an unnecessary directory lookup, not Azure authorization or Conditional Access.
+
+**Existing preauthorized ACR identities:** AKS also supports a
+[pre-created kubelet identity](https://learn.microsoft.com/azure/aks/pre-created-kubelet-managed-identity).
+An administrator can preauthorize it to pull from an existing registry and grant the
+control-plane identity Managed Identity Operator on it; the deploying caller needs
+permission to assign/use those identities. This can avoid new caller-created grants
+only when **all** necessary permissions already exist. Merely omitting `--attach-acr`
+does not authorize image pulls. This new-resource quickstart does not select or modify
+existing identities/registries, silently create those grants, or substitute registry
+passwords/anonymous pulls. Use that documented administrator-prepared path separately
+if required by your environment; it is not an implemented switch in this script.
 
 Prefer no AKS add-on previews? Microsoft's
 [Helm-installed ALB Controller](https://learn.microsoft.com/azure/application-gateway/for-containers/quickstart-deploy-application-gateway-for-containers-alb-controller-helm)

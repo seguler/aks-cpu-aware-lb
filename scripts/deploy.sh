@@ -27,6 +27,15 @@ LOCATION="${LOCATION:-westus2}"
 SMALL_SKU="${SMALL_SKU:-Standard_D2s_v5}"
 LARGE_SKU="${LARGE_SKU:-Standard_D4s_v5}"
 SYSTEM_SKU="${SYSTEM_SKU:-Standard_D4s_v5}"
+BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-true}"
+[[ "$BOOTSTRAP_INSTALLER" == true || "$BOOTSTRAP_INSTALLER" == false ]] || {
+    echo "BOOTSTRAP_INSTALLER must be true or false." >&2; exit 2;
+}
+if "$BOOTSTRAP_INSTALLER"; then
+    [[ "${INSTALLER_OBJECT_ID:-}" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]] || {
+        echo "Set INSTALLER_OBJECT_ID to the installing user's object ID in the selected tenant, or BOOTSTRAP_INSTALLER=false for an already authorized cluster administrator." >&2; exit 2;
+    }
+fi
 [[ "$RESOURCE_GROUP" =~ ^[a-zA-Z0-9-]+$ && "$REGISTRY" =~ ^[a-z0-9]{5,40}$ ]] || {
     echo "Invalid resource-group or registry name." >&2; exit 2;
 }
@@ -113,7 +122,7 @@ while IFS= read -r entry; do
     if "$allowed" && ! "$excluded"; then can_assign=true; fi
 done < <(jq -c '.[]' <<<"$permissions")
 if ! "$can_assign"; then
-    echo "Preflight did not establish roleAssignments/write for this sample's NEW ACR/cluster assignments. This subscription-parent read is NOT a demonstrated Azure authorization denial or proof of permissions at every child scope. Verify the active identity, applicable scope/PIM and conditions before retrying. No resources created." >&2
+    echo "Preflight did not establish roleAssignments/write for --attach-acr (and installer bootstrap if enabled). This subscription-parent read is NOT a demonstrated Azure authorization denial or proof of permissions at every child scope. Verify the active identity, applicable scope/PIM and conditions before retrying. No resources created." >&2
     exit 1
 fi
 echo "Role-assignment permission is advertised; this does NOT prove conditional/deny/policy or future assignment success."
@@ -130,11 +139,9 @@ for feature in ManagedGatewayAPIPreview ApplicationLoadBalancerPreview; do
         echo "Required managed-add-on preview not Registered: $feature. Obtain scoped approval first." >&2; exit 1;
     }
 done
-# Graph identity reads have no --subscription option; tenant and user context were checked.
-principal="$(az ad signed-in-user show --query id -o tsv --only-show-errors)"
-[[ -n "$principal" ]] || { echo "Cannot identify the signed-in user for cluster RBAC." >&2; exit 1; }
 if "$preflight_only"; then
     echo "Read-only prerequisites passed. No resources created; quota/SKU availability and Azure policy still need verification."
+    echo "Installer Kubernetes access can only be checked after the NEW cluster exists; no Microsoft Graph lookup is required."
     exit 0
 fi
 
@@ -151,10 +158,12 @@ azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$L
     --network-plugin azure --enable-oidc-issuer --enable-workload-identity \
     --enable-gateway-api --enable-application-load-balancer --attach-acr "$REGISTRY" \
     --enable-aad --enable-azure-rbac --disable-local-accounts --generate-ssh-keys -o none
-cluster_id="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query id -o tsv)"
-phase="new cluster administrator role assignment"
-azc role assignment create --assignee-object-id "$principal" --assignee-principal-type User \
-    --role "Azure Kubernetes Service RBAC Cluster Admin" --scope "$cluster_id" -o none
+if "$BOOTSTRAP_INSTALLER"; then
+    cluster_id="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query id -o tsv)"
+    phase="new cluster administrator role assignment"
+    azc role assignment create --assignee-object-id "$INSTALLER_OBJECT_ID" --assignee-principal-type User \
+        --role "Azure Kubernetes Service RBAC Cluster Admin" --scope "$cluster_id" -o none
+fi
 phase="heterogeneous user pools"
 for pool in small large; do
     sku="$SMALL_SKU"
@@ -174,6 +183,16 @@ wait_resource() {
     echo "Managed add-on/RBAC never made $resource accessible; inspect kube-system and events." >&2
     return 1
 }
+phase="installer Kubernetes authorization"
+installer_ready=false
+for ((attempt=0; attempt<60; attempt++)); do
+    if kc auth can-i '*' '*' --all-namespaces --quiet; then installer_ready=true; break; fi
+    sleep 5
+done
+if ! "$installer_ready"; then
+    echo "Installer does not have cluster-administrator access after the propagation wait. No sample Kubernetes resources installed; use an authorized installer and clean up the NEW Azure resources." >&2
+    exit 1
+fi
 phase="managed controller and Kubernetes resources"
 wait_resource crd/backendloadbalancingpolicy.alb.networking.azure.io
 kc wait --for=condition=Established crd/backendloadbalancingpolicy.alb.networking.azure.io --timeout=180s

@@ -22,6 +22,15 @@ was attempted. The operational sample is now Bash/Linux-first; its preflight che
 native authentication/context, follows permission pagination, and reports these
 limitations rather than equating a negative preflight with an Azure denial.
 
+A later native login refresh allowed ARM reads and confirmed the required registrations,
+regional SKUs and quota. The sample's ACR assignment capability remained unestablished;
+no deployment was attempted. An unnecessary installer Graph lookup was then removed:
+bootstrap accepts an explicit tenant-local installer object ID, or a preauthorized
+administrator can skip that convenience grant. Actual Kubernetes administrator access
+is still checked before installing resources. These changes do not authorize ACR pulls,
+create permissions, bypass organizational authentication policies, or constitute a
+live routing/benchmark result.
+
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux
 container build, released-CRD/core manifest validation and a local Gitleaks scan.
