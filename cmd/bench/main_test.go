@@ -20,6 +20,9 @@ func TestHarnessAggregationAndSanitization(t *testing.T) {
 	if output.Success == 0 || output.Errors != 0 || len(output.Nodes) != 1 {
 		t.Fatal("benchmark did not collect responses")
 	}
+	if output.P99 < output.P95 || output.P95 < output.P50 || output.P99 <= 0 {
+		t.Fatal("successful response latency percentiles must be ordered and populated")
+	}
 	a := output.Nodes["node-1"]
 	if a == nil || a.Share != 100 || a.CPU != 25 || a.CPUSamples != 1 {
 		t.Fatal("CPU samples must be deduplicated by timestamp, names anonymized")

@@ -33,7 +33,7 @@ func TestNodeCapacityNotAllocatable(t *testing.T) {
 func TestInvalidTelemetry(t *testing.T) {
 	now := time.Now()
 	for _, change := range []func(*node, *metrics){
-		func(n *node, m *metrics) { m.Timestamp = now.Add(-61 * time.Second) },
+		func(n *node, m *metrics) { m.Timestamp = now.Add(-91 * time.Second) },
 		func(n *node, m *metrics) { m.Timestamp = now.Add(6 * time.Second) },
 		func(n *node, m *metrics) { m.Window = "0s" },
 		func(n *node, m *metrics) { m.Window = "bogus" },
@@ -62,6 +62,26 @@ func TestNodeMetricsWindowAllowsMinuteScrapeJitter(t *testing.T) {
 		if err != nil || s.CPU == nil || *s.CPU != 0.25 {
 			t.Fatalf("fresh minute-scrape sample rejected: window %s, error %v", window, err)
 		}
+	}
+}
+
+func TestMinuteScrapePollingGraceStillExpires(t *testing.T) {
+	now := time.Now()
+	n, m := fixture(now.Add(-75 * time.Second))
+	m.Window = "1m0.12s"
+	v, err := cpuSample(n, m, now)
+	if err != nil {
+		t.Fatal("minute scrape plus polling delay must remain usable", err)
+	}
+	s := &state{start: now.Add(-2 * time.Minute), current: v}
+	s.record(now, false)
+	if _, _, _, header := s.report(now); header == "" {
+		t.Fatal("fresh-within-grace sample must emit measured telemetry")
+	}
+	s.record(now.Add(16*time.Second), false)
+	sample, rps, _, header := s.report(now.Add(16 * time.Second))
+	if header != "" || sample.CPU != nil || sample.Reason != "stale NodeMetrics" || rps <= 0 {
+		t.Fatal("expired CPU must be omitted even with continuing measured requests")
 	}
 }
 

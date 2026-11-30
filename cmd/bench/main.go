@@ -41,6 +41,7 @@ type result struct {
 	RPS            float64               `json:"successfulRps"`
 	P50            float64               `json:"p50Milliseconds"`
 	P95            float64               `json:"p95Milliseconds"`
+	P99            float64               `json:"p99Milliseconds"`
 	Nodes          map[string]*aggregate `json:"nodes"`
 	GatewayHeaders int                   `json:"unexpectedOrcaHeaders"`
 }
@@ -127,6 +128,7 @@ func run(endpoint, token, mode string, duration time.Duration, concurrency int) 
 	output.RPS = float64(output.Success) / output.Seconds
 	sort.Float64s(latencies)
 	output.P50, output.P95 = percentile(latencies, 0.5), percentile(latencies, 0.95)
+	output.P99 = percentile(latencies, 0.99)
 	names := make([]string, 0, len(output.Nodes))
 	for name := range output.Nodes {
 		names = append(names, name)

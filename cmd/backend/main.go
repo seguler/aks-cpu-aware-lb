@@ -22,7 +22,7 @@ import (
 	"time"
 )
 
-const freshness = 60 * time.Second
+const freshness = 90 * time.Second
 const maxMetricWindow = 2 * time.Minute
 const rateWindow = 30 * time.Second
 

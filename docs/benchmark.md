@@ -119,6 +119,34 @@ samples; inspect `kubectl top nodes` independently. Latency includes returned HT
 errors but excludes requests cancelled at the planned phase boundary; successful
 RPS uses actual elapsed time. Client/network saturation can mask capacity differences.
 
+## Throughput across CPU generations
+
+For throughput-focused comparisons of CPU generations, select two available SKUs
+with the **same vCPU count**, keep the workload identical and run a concurrency ramp:
+
+```bash
+# Example equal-core pool choices; verify regional availability, family quota and price first.
+export SMALL_SKU=Standard_D4s_v3
+export LARGE_SKU=Standard_D4s_v6
+# After deploying the new disposable cluster:
+CONCURRENCY_LEVELS='8 32 64' bash scripts/benchmark.sh
+```
+
+Each level runs three alternating-order pairs, about 45 minutes total. Compare
+successful RPS, p50/p95/p99 and errors at each level, then the **highest observed
+sustained RPS among tested levels**, not a theoretical maximum or just request
+shares. Low-concurrency phases may be client/network limited; high concurrency can
+hit the per-backend 32-request admission bound. Do not treat rapidly rejected
+requests as throughput gains. The same-vCPU control removes core-count differences,
+not every difference in CPU generation, host placement, memory or noisy neighbors.
+
+The original v5 measurements above used a 60-second timestamp cutoff. New runs
+use a bounded **90-second** cutoff to accommodate a one-minute scrape plus
+10-second polling and delivery jitter. Samples still retain their original
+timestamps and averaging windows; failed reads and timestamps older than this
+bound omit ORCA. Measure actual emission coverage rather than assuming this
+change eliminates every gap.
+
 ## Optional real CPU perturbation (operator-only)
 
 Start one bounded CPU worker on the smaller node **before the full A/B run**, and

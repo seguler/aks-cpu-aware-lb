@@ -234,6 +234,11 @@ summaries go under ignored `results/`; no gateway addresses, tokens, resource ID
 or raw node names. Defaults run about 15 minutes.
 Override `REPETITIONS=3`, `SECONDS_PER_PHASE=90` and `CONCURRENCY=32` as environment
 variables; use identical settings for both modes.
+For a bounded saturation ramp, use `CONCURRENCY_LEVELS='8 32 64'` (45 minutes at
+the other defaults). Each level runs the same alternating trials; files include
+the client count so phases do not overwrite each other. Compare successful RPS,
+p50/p95/p99 and errors, not traffic share alone. At high concurrency the fixed
+32-request per-backend limit can reject excess work; report those errors.
 
 [Benchmark interpretation, controlled CPU perturbation, and validation status](docs/benchmark.md).
 Without sustained traffic or a capacity/load difference, near-equal shares are
@@ -250,11 +255,13 @@ signal, not Azure Monitor's VM metric.
 
 Metrics poll every 10 seconds. Completed request/error rates use an actual elapsed
 rolling 30-second interval, excluding probes/unauthorized traffic. During warmup,
-with zero/out-of-range/missing CPU, failed API reads, or metrics over 60 seconds
+with zero/out-of-range/missing CPU, failed API reads, or metrics over 90 seconds
 old, the backend **omits ORCA** and exposes the reason in JSON/logs.
 Timestamp freshness is separate from the CPU averaging window: windows up to two
 minutes accommodate normal jitter around AKS's one-minute scrape interval
-(live samples included `1m0.084s`), without accepting older timestamps.
+(live samples included `1m0.084s`). The 90-second timestamp bound leaves 30 seconds
+for scrape/polling/delivery jitter beyond a one-minute collection interval; it does
+not make samples instantaneous. Older timestamps still fail closed.
 The gateway may retain last valid weights until the configured **30-second
 expiration**, then uses native equal-weight fallback; recovered metrics need a
 **10-second blackout** before reuse. CPU and request-rate windows differ; this

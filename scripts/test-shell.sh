@@ -69,6 +69,16 @@ for tool in kubectl kubelogin; do
     cat >"$temporary/bin/$tool" <<'MOCK'
 #!/usr/bin/env bash
 printf '%s %s\n' "${0##*/}" "$*" >>"$MOCK_CALLS"
+if [[ "${MOCK_MODE:-}" == benchmark && "${0##*/}" == kubectl ]]; then
+    case "$*" in
+        *"get gateway "*) echo '{"status":{"addresses":[{"value":"fixture.invalid"}]}}' ;;
+        *"get secret "*) printf '{"data":{"token":"%s"}}\n' "$(printf %s fixture-test-token | base64)" ;;
+        *"get backendloadbalancingpolicy "*)
+            echo '{"metadata":{"generation":1},"status":{"targets":[{"conditions":[{"type":"Accepted","status":"True","observedGeneration":1},{"type":"ResolvedRefs","status":"True","observedGeneration":1}]}]}}' ;;
+        *"-f -") cat >/dev/null ;;
+    esac
+    exit 0
+fi
 if [[ "${MOCK_MODE:-}" == gateway-timeout && "${0##*/}" == kubectl ]]; then
     case "$*" in
         *"get crd backendloadbalancingpolicy.alb.networking.azure.io -o json")
@@ -224,4 +234,38 @@ grep -q 'logs -n kube-system deployment/alb-controller --all-pods=true' "$MOCK_C
 diagnostic_line="$(grep -n '/associations?' "$MOCK_CALLS" | cut -d: -f1)"
 cleanup_line="$(grep -n scoped-cleanup "$MOCK_CALLS" | cut -d: -f1)"
 (( diagnostic_line < cleanup_line ))
+mkdir -p "$temporary/sample/scripts" "$temporary/sample/k8s"
+cp "$ROOT/scripts/benchmark.sh" "$temporary/sample/scripts/"
+cp "$ROOT/k8s/policy.yaml" "$temporary/sample/k8s/"
+cat >"$temporary/bin/go" <<'MOCK'
+#!/bin/bash
+[[ "$1 $2" == "build -o" ]] || exit 99
+cat >"$3" <<'BENCH'
+#!/bin/bash
+mode= concurrency=
+while (( $# )); do
+    case "$1" in
+        -mode) mode="$2" ;;
+        -concurrency) concurrency="$2" ;;
+    esac
+    shift 2
+done
+echo "phase $mode $concurrency" >>"$MOCK_CALLS"
+printf '{"errors":0,"mode":"%s","concurrency":%s}\n' "$mode" "$concurrency"
+BENCH
+chmod +x "$3"
+MOCK
+chmod +x "$temporary/bin/go"
+export MOCK_MODE=benchmark
+for levels in '32 8' '0' '129' '1 2 3 4 5'; do
+    CONCURRENCY_LEVELS="$levels" expect_failure bash "$temporary/sample/scripts/benchmark.sh"
+    grep -q 'increasing CONCURRENCY_LEVELS' "$temporary/stderr"
+done
+: >"$MOCK_CALLS"
+CONCURRENCY_LEVELS='8 32' REPETITIONS=2 SECONDS_PER_PHASE=10 \
+    bash "$temporary/sample/scripts/benchmark.sh" >"$temporary/stdout"
+[[ "$(find "$temporary/sample/results" -name '*.json' | wc -l)" == 8 ]]
+printf 'phase round-robin 8\nphase load-aware 8\nphase load-aware 8\nphase round-robin 8\nphase round-robin 32\nphase load-aware 32\nphase load-aware 32\nphase round-robin 32\n' >"$temporary/expected-phases"
+grep '^phase ' "$MOCK_CALLS" >"$temporary/actual-phases"
+diff "$temporary/expected-phases" "$temporary/actual-phases"
 echo "Bash safety fixtures passed: advisory preflight, automatic grant, actual rejection cleanup, cost/preview guards and authentication failures."
