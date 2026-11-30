@@ -26,7 +26,7 @@ LOCATION="${LOCATION:-westus2}"
 SMALL_SKU="${SMALL_SKU:-Standard_D2s_v5}"
 LARGE_SKU="${LARGE_SKU:-Standard_D4s_v5}"
 SYSTEM_SKU="${SYSTEM_SKU:-Standard_D4s_v5}"
-BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-false}"
+BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-true}"
 INSTALLER_PRINCIPAL_TYPE="${INSTALLER_PRINCIPAL_TYPE:-User}"
 BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
 [[ "$BACKEND_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || {
@@ -70,7 +70,11 @@ on_exit() {
     if (( status != 0 )); then
         echo "Failed during $phase; remaining deployment steps were not run." >&2
         if "$created"; then
-            echo "Inspect the NEW demo, then run scripts/cleanup.sh --confirm-delete with the same environment." >&2
+            echo "Removing this attempt's NEW disposable resources." >&2
+            if ! SUBSCRIPTION="$SUBSCRIPTION" RESOURCE_GROUP="$RESOURCE_GROUP" LOCATION="$LOCATION" \
+                bash "$ROOT/scripts/cleanup.sh" --confirm-delete; then
+                echo "Automatic cleanup failed; run scripts/cleanup.sh --confirm-delete with the same environment immediately." >&2
+            fi
         fi
     fi
     exit "$status"
@@ -97,51 +101,7 @@ if [[ -z "${INSTALLER_OBJECT_ID:-}" ]]; then
     command -v python3 >/dev/null || { echo "Automatic installer discovery requires Python 3." >&2; exit 2; }
     INSTALLER_OBJECT_ID="$(python3 "$ROOT/scripts/installer_identity.py" "$subscription_id")"
 fi
-permission_endpoint="https://management.azure.com/subscriptions/$subscription_id/providers/Microsoft.Authorization/permissions"
-permission_url="$permission_endpoint?api-version=2022-04-01"
-permissions='[]'
-seen_urls=()
-while [[ -n "$permission_url" ]]; do
-    [[ "$permission_url" == "$permission_endpoint?"* ]] || {
-        echo "Permission pagination returned an unexpected scope/host; evidence is incomplete." >&2; exit 1;
-    }
-    for seen in "${seen_urls[@]}"; do
-        [[ "$seen" != "$permission_url" ]] || {
-            echo "Permission pagination repeated a page; evidence is incomplete." >&2; exit 1;
-        }
-    done
-    seen_urls+=("$permission_url")
-    page="$(azc rest --method get --url "$permission_url" -o json)"
-    jq -e '(.value | type == "array") and
-        all(.value[]; (.actions | type == "array") and (.notActions | type == "array") and
-            all(.actions[], .notActions[]; type == "string")) and
-        (.nextLink == null or (.nextLink | type == "string"))' <<<"$page" >/dev/null || {
-        echo "Unexpected permission response; evidence is incomplete." >&2; exit 1;
-    }
-    permissions="$(jq -c --argjson previous "$permissions" '$previous + .value' <<<"$page")"
-    permission_url="$(jq -r '.nextLink // empty' <<<"$page")"
-done
-action=microsoft.authorization/roleassignments/write
-can_assign=false
-while IFS= read -r entry; do
-    allowed=false
-    excluded=false
-    while IFS= read -r pattern; do
-        # Unquoted RHS intentionally matches Azure action wildcards.
-        # shellcheck disable=SC2053
-        if [[ "$action" == ${pattern,,} ]]; then allowed=true; fi
-    done < <(jq -r '.actions[]?' <<<"$entry")
-    while IFS= read -r pattern; do
-        # shellcheck disable=SC2053
-        if [[ "$action" == ${pattern,,} ]]; then excluded=true; fi
-    done < <(jq -r '.notActions[]?' <<<"$entry")
-    if "$allowed" && ! "$excluded"; then can_assign=true; fi
-done < <(jq -c '.[]' <<<"$permissions")
-if ! "$can_assign"; then
-    echo "Preflight did not establish roleAssignments/write for optional installer bootstrap. This subscription-parent read is NOT a demonstrated Azure authorization denial or proof of permissions at every child scope. Verify the active identity, applicable scope/PIM and conditions before retrying. No resources created." >&2
-    exit 1
-fi
-echo "Role-assignment permission is advertised; this does NOT prove conditional/deny/policy or future assignment success."
+echo "Warning: read-only preflight cannot prove assignment authorization on a future cluster. Deployment will attempt the new cluster-only installer grant and report Azure's actual error if rejected." >&2
 else
     echo "Public image / preauthorized installer: no caller role assignments are requested. Existing Kubernetes administrator access is still required."
 fi
@@ -166,8 +126,8 @@ fi
 
 mkdir -p "$OUT"
 phase="resource group creation"
-azc group create --name "$RESOURCE_GROUP" --location "$LOCATION" --tags sample=aks-cpu-aware-lb -o none
 created=true
+azc group create --name "$RESOURCE_GROUP" --location "$LOCATION" --tags sample=aks-cpu-aware-lb -o none
 phase="AKS creation"
 azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$LOCATION" \
     --kubernetes-version "$KUBERNETES_VERSION" --tier free --nodepool-name system \

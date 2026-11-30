@@ -21,17 +21,16 @@ instantaneous least-CPU scheduler**, and no particular traffic split is guarante
 - A disposable Azure environment and permission to create AKS and networking.
   The default uses a **public, digest-pinned image of this sample's backend**:
   no ACR, image credentials, image build or caller-created image-pull grants.
-  The installer must already be authorized to administer the new Kubernetes cluster.
-  Azure Contributor alone does **not** imply Kubernetes administrator access.
-  Optional installer bootstrap requires separate permission to create the specific
-  cluster role assignment. Provider/preview registration needs subscription
-  permissions. Conditional roles, deny assignments, policy, PIM and propagation
-  remain relevant.
+  The script creates the cluster, grants your current user **Azure Kubernetes Service
+  RBAC Cluster Admin** on that cluster, fetches credentials, then deploys.
+  Azure must authorize that specific role assignment; Contributor alone does not
+  include role-assignment writes. Provider/preview registration needs subscription
+  permissions. Actual Azure/Kubernetes failures are reported, followed by scoped cleanup.
 - **Linux + Bash 4+**, current Azure CLI with `aks-preview` and `alb` extensions,
   `jq`, `kubectl` and `kubelogin`; **Go 1.26+** for the benchmark. Docker is
   unnecessary: the verified backend image is prebuilt. Azure Cloud Shell Bash or an authenticated
   Linux/WSL terminal works. Sign in with `az login`; never commit credentials.
-  Optional automatic installer bootstrap also uses **Python 3** (standard library).
+  Automatic installer discovery uses **Python 3** (standard library).
 - Supported region, available non-burstable Linux VM SKUs, quota for 14 vCPUs
   (allow upgrade headroom). Defaults: **West US 2**, two D4s_v5 system nodes,
   D2s_v5 + D4s_v5 user nodes. Change SKUs to examine the customer's hardware.
@@ -62,10 +61,9 @@ export SUBSCRIPTION='<your authorized subscription>'
 export RESOURCE_GROUP="cpu-lb-demo-$(date +%Y%m%d%H%M%S)"
 export LOCATION=westus2
 export KUBERNETES_VERSION='<exact supported AKS patch from get-versions>'
-# Default: use an installer already authorized through inherited cluster-admin access.
-# To explicitly bootstrap instead (requires role-assignment authorization):
-# export BOOTSTRAP_INSTALLER=true
-# The current installing user's tenant-local object ID is discovered automatically.
+# Default: automatically grant the current user access on the NEW cluster.
+# No object ID or Microsoft Graph lookup is needed.
+# Only if already authorized: export BOOTSTRAP_INSTALLER=false
 az account set --subscription "$SUBSCRIPTION"
 az extension add --name aks-preview --upgrade
 az extension add --name alb --upgrade
@@ -95,11 +93,12 @@ bash scripts/deploy.sh --confirm-costs
 Allow 15–30 minutes. The script uses the verified
 [digest-pinned public backend](scripts/backend-image.txt), creates a new cluster
 with **Azure CNI and AKS-managed VNet**, enables OIDC/workload identity and managed
-Gateway API/ALB add-ons, adds two labeled/tainted user pools, and installs the
-backend + gateway + policy. It refuses to reuse an existing group.
-`--preflight-only` is read-only and checks tools, advertised role permissions **only
-if installer bootstrap is enabled**,
-registered providers/features, valid Linux authentication and tenant/user context.
+Gateway API/ALB add-ons, grants your user cluster-admin at the new cluster scope,
+runs `az aks get-credentials` and `kubelogin`, waits boundedly for RBAC propagation,
+adds two labeled/tainted user pools, and installs the backend + gateway + policy.
+It refuses to reuse an existing group.
+`--preflight-only` is read-only and checks tools, registered providers/features,
+valid Linux authentication and tenant/user context.
 It does not call Microsoft Graph or require directory-read access.
 When bootstrap is enabled, the script obtains the native CLI ARM token for the selected
 subscription, requires ARM to accept that **exact token** in a read-only request,
@@ -119,19 +118,18 @@ availability/quota; use non-burstable SKUs and keep the two backend SKUs differe
 The system pool uses two nodes with at least four vCPUs each, per
 [AKS system-pool requirements](https://learn.microsoft.com/azure/aks/use-system-pools).
 Deployment enables Microsoft Entra authentication/Azure RBAC and disables local
-accounts. By default (`BOOTSTRAP_INSTALLER=false`), no installer grant is attempted:
-the authenticated installer must already have inherited cluster-administrator access.
-With explicit `BOOTSTRAP_INSTALLER=true`, the script automatically grants the discovered
-current user cluster-admin on **only the new cluster**, provided Azure authorizes the
-operation. Creating AKS does not itself authorize this separate grant.
+accounts. By default (`BOOTSTRAP_INSTALLER=true`), the script automatically grants
+the discovered current user cluster-admin on **only the new cluster**, provided Azure
+authorizes the operation. Creating AKS does not itself authorize this separate grant.
+For an already authorized installer, `BOOTSTRAP_INSTALLER=false` skips the grant.
 Both modes check actual Kubernetes administrator authorization after cluster creation,
 before installing sample resources; a preflight cannot prove access to a future cluster.
 RBAC propagation can take several minutes. Some subscriptions require Entra by
 policy; never bypass policy with exemption tags.
 
 There is **no `--attach-acr`** and no `AcrPull` assignment in this path.
-Optional bootstrap creates **Azure Kubernetes Service RBAC Cluster Admin** for the
-specified installing user on the new AKS cluster. AKS itself manages
+Default bootstrap creates **Azure Kubernetes Service RBAC Cluster Admin** for the
+current installing user on the new AKS cluster. AKS itself manages
 **Network Contributor**, **AppGw for Containers Configuration Manager**, and
 **Reader** for its managed identity in the node resource group. The latter are
 created by AKS for the managed add-on, **not by the calling user**. Microsoft's
@@ -139,9 +137,11 @@ managed-add-on quickstart does not state that its caller must personally create
 these three assignments. The user cluster-admin assignment is this sample's setup
 choice to install cluster-scoped Kubernetes RBAC, not an AGC add-on requirement.
 An existing appropriately authorized installer would not need that extra grant.
-Enabling bootstrap checks all advertised subscription-parent permission pages;
-missing assignment-write evidence stops before billing, but is **not** a demonstrated
-authorization denial or proof about every child scope.
+Preflight warns that it cannot prove assignment authorization on a future cluster;
+it does not reject deployment based on inferred subscription-parent permissions.
+If the actual grant or Kubernetes access fails, the original error is reported
+and the script immediately invokes scoped cleanup of this new disposable group.
+Keep an independent cleanup timer too, in case the terminal or machine stops.
 For an explicitly chosen different installer, set `INSTALLER_OBJECT_ID` locally and
 optionally `INSTALLER_PRINCIPAL_TYPE=User|Group|ServicePrincipal` (default `User`).
 Automatic discovery accepts only a delegated User login; a service-principal login

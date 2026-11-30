@@ -10,8 +10,7 @@ The second enabled Entra/Azure RBAC but failed the `--attach-acr` role assignmen
 The execution identity had Contributor, without advertised
 `Microsoft.Authorization/roleAssignments/write`. All newly created resource
 groups were deleted and verified; no benchmark measurements were collected.
-The deployment script now checks that permission **before** billable creation,
-documents its limits, and supports policy-compliant Entra authentication.
+The deployment script supports policy-compliant Entra authentication.
 A subsequent environment was checked **read-only**, not deployed. The authenticated
 Windows caller's complete subscription-parent permission response did not advertise
 role-assignment writes; this is **not an observed deployment authorization denial**
@@ -19,8 +18,8 @@ or proof about all child scopes. The native Linux CLI could not acquire a fresh
 token (`AADSTS700082`), so its active principal's permissions were not established.
 Provider/preview prerequisites also remained outstanding. No new billable deployment
 was attempted. The operational sample is now Bash/Linux-first; its preflight checks
-native authentication/context, follows permission pagination, and reports these
-limitations rather than equating a negative preflight with an Azure denial.
+native authentication/context and reports these limitations rather than equating
+a negative preflight with an Azure denial.
 
 A later native login refresh allowed ARM reads and confirmed the required registrations,
 regional SKUs and quota. The sample's ACR assignment capability remained unestablished;
@@ -36,9 +35,12 @@ same instrumented backend. ACR creation and `--attach-acr` are removed, so their
 role assignment no longer gates this path. Installer Kubernetes administrator
 access remains necessary; no Azure Contributor-to-Kubernetes-admin inference is made.
 Public image verification is not a live gateway redistribution benchmark.
-Optional bootstrap now discovers the current installing user from an ARM-accepted
+Default bootstrap now discovers the current installing user from an ARM-accepted
 token automatically, without Graph or manual object-ID entry. This removes an input
 step, not the need for Azure to authorize the new cluster-access assignment.
+Assignment permission inference is advisory, not a deployment gate: the script
+creates the cluster, attempts the real cluster-only grant, fetches credentials and
+checks actual Kubernetes access. A real failure triggers immediate scoped cleanup.
 
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux

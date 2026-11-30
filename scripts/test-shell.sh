@@ -13,7 +13,10 @@ case "$1 $2" in
         if [[ "${MOCK_MODE:-}" == expired-login ]]; then echo "fixture-auth-expired" >&2; exit 1; fi
         if [[ "${MOCK_MODE:-}" == orphan && "$*" == *MC_fixture-demo_cpu-demo* ]]; then echo true; exit; fi
         [[ "${MOCK_MODE:-}" == unsafe-tag ]] && echo true || echo false ;;
-    "group show") echo '{"tags":{"sample":"not-this-sample"}}' ;;
+    "group show")
+        if [[ "${MOCK_PROVISION:-}" == true ]]; then
+            echo '{"tags":{"sample":"aks-cpu-aware-lb"}}'
+        else echo '{"tags":{"sample":"not-this-sample"}}'; fi ;;
     "account show")
         if [[ "${MOCK_MODE:-}" == wrong-context && "$*" != *"--subscription"* ]]; then
             echo '{"id":"other-subscription","tenantId":"other-tenant","user":{"name":"other-user"}}'
@@ -23,28 +26,17 @@ case "$1 $2" in
     "account get-access-token")
         if [[ "${MOCK_MODE:-}" == expired-login ]]; then echo "fixture-auth-expired" >&2; exit 1; fi
         echo fixture-tenant ;;
-    "rest --method")
-        if [[ "${MOCK_MODE:-}" == deny ]]; then
-            echo '{"value":[{"actions":["*"],"notActions":["Microsoft.Authorization/*/Write"]}]}'
-        elif [[ "${MOCK_MODE:-}" == paginated || "${MOCK_MODE:-}" == page-failure ]]; then
-            if [[ "$*" == *"skiptoken=second"* ]]; then
-                if [[ "$MOCK_MODE" == page-failure ]]; then echo "fixture-page-read-failed" >&2; exit 1; fi
-                echo '{"value":[{"actions":["MICROSOFT.AUTHORIZATION/*"],"notActions":[]}]}'
-            else
-                echo '{"value":[{"actions":["*"],"notActions":["Microsoft.Authorization/*/Write"]}],"nextLink":"https://management.azure.com/subscriptions/fixture-subscription/providers/Microsoft.Authorization/permissions?api-version=2022-04-01&skiptoken=second"}'
-            fi
-        elif [[ "${MOCK_MODE:-}" == malformed-permissions ]]; then
-            echo '{"value":[{"actions":"*","notActions":[]}]}'
-        else
-            echo '{"value":[{"actions":["Microsoft.Authorization/roleAssignments/*"],"notActions":["Microsoft.Authorization/roleDefinitions/write"]}]}'
-        fi ;;
     "provider show") echo Registered ;;
     "feature show")
         if [[ "${MOCK_MODE:-}" == missing-preview && "$*" == *ApplicationLoadBalancerPreview* ]]; then
             echo NotRegistered
         else echo Registered; fi ;;
-    "group create"|"aks create"|"aks nodepool"|"aks get-credentials"|"role assignment")
+    "group create"|"aks create"|"aks nodepool"|"aks get-credentials"|"role assignment"|"group delete")
+        if [[ "${MOCK_MODE:-}" == rejected-grant && "$1 $2" == "role assignment" ]]; then
+            echo "fixture-AuthorizationFailed: actual role assignment rejected" >&2; exit 1
+        fi
         [[ "${MOCK_PROVISION:-}" == true ]] || exit 99 ;;
+    "aks list") echo '[]' ;;
     "aks show")
         [[ "${MOCK_PROVISION:-}" == true ]] || exit 99
         echo fixture-cluster ;;
@@ -83,8 +75,8 @@ expect_failure() {
     fi
 }
 export MOCK_MODE=deny
-expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
-grep -q 'NOT a demonstrated Azure authorization denial' "$temporary/stderr"
+bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout" 2>"$temporary/stderr"
+grep -q 'Warning: read-only preflight cannot prove assignment authorization' "$temporary/stderr"
 : >"$MOCK_CALLS"
 BOOTSTRAP_INSTALLER=false bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
 grep -q 'no caller role assignments are requested' "$temporary/stdout"
@@ -111,19 +103,9 @@ grep -q 'Set INSTALLER_OBJECT_ID' "$temporary/stderr"
 BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID="$fixture_object_id" \
     bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
 grep -q 'no Microsoft Graph lookup is required' "$temporary/stdout"
-export MOCK_MODE=paginated
-bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
-grep -q 'No resources created' "$temporary/stdout"
-grep -q 'skiptoken=second' "$MOCK_CALLS"
-export MOCK_MODE=page-failure
-expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
-grep -q 'fixture-page-read-failed' "$temporary/stderr"
-if grep -q 'Preflight did not establish roleAssignments/write' "$temporary/stderr"; then
-    echo "An incomplete permission read was incorrectly treated as negative permission evidence." >&2; exit 1
+if grep -q '/permissions?' "$MOCK_CALLS"; then
+    echo "Read-only preflight unexpectedly tried to infer a future cluster's assignment permissions." >&2; exit 1
 fi
-export MOCK_MODE=malformed-permissions
-expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
-grep -q 'evidence is incomplete' "$temporary/stderr"
 export MOCK_MODE=wrong-context
 expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'THIS Linux terminal' "$temporary/stderr"
@@ -153,6 +135,14 @@ if grep -q 'ad signed-in-user' "$MOCK_CALLS"; then
 fi
 printf '#!/usr/bin/env bash\nexit 0\n' >"$temporary/bin/sleep"
 chmod +x "$temporary/bin/sleep"
+cat >"$temporary/bin/bash" <<'MOCK'
+#!/bin/bash
+if [[ "$1" == */cleanup.sh ]]; then
+    echo scoped-cleanup >>"$MOCK_CALLS"
+    [[ "${MOCK_MODE:-}" != cleanup-failure ]]
+else exec /bin/bash "$@"; fi
+MOCK
+chmod +x "$temporary/bin/bash"
 export MOCK_MODE=allow MOCK_PROVISION=true
 : >"$MOCK_CALLS"
 BOOTSTRAP_INSTALLER=false expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
@@ -176,4 +166,16 @@ grep -q -- "role assignment create --assignee-object-id $fixture_object_id --ass
 INSTALLER_PRINCIPAL_TYPE=ServicePrincipal \
     expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q -- "role assignment create --assignee-object-id $fixture_object_id --assignee-principal-type ServicePrincipal" "$MOCK_CALLS"
-echo "Bash safety fixtures passed: permission exclusions, read-only preflight, cost/preview guards, authentication failures and scoped cleanup."
+: >"$MOCK_CALLS"
+export MOCK_MODE=rejected-grant
+unset BOOTSTRAP_INSTALLER
+expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q 'fixture-AuthorizationFailed: actual role assignment rejected' "$temporary/stderr"
+grep -q scoped-cleanup "$MOCK_CALLS"
+if grep -Eq 'aks get-credentials|aks nodepool' "$MOCK_CALLS"; then
+    echo "Deployment continued after the actual role assignment failed." >&2; exit 1
+fi
+export MOCK_MODE=cleanup-failure
+expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q 'Automatic cleanup failed' "$temporary/stderr"
+echo "Bash safety fixtures passed: advisory preflight, automatic grant, actual rejection cleanup, cost/preview guards and authentication failures."
