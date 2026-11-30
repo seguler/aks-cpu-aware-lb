@@ -24,6 +24,8 @@ rm /tmp/cpu-backend.tar
 The workflow tests the application, scans source locally, inspects exported image
 layers, and performs a bounded executable smoke test before pushing. Its
 short-lived `GITHUB_TOKEN` has only repository read and package write permissions.
+`GH_TOKEN` is exposed only to the publish step, and checkout/setup actions are
+pinned to verified commit SHAs.
 It runs only by manual dispatch on `main`, never on untrusted pull requests.
 
 **First publication:** package visibility is independent of repository visibility.
@@ -34,9 +36,9 @@ Do not supply private registry credentials to customers as a workaround.
 
 The sample's verified public reference is in
 [`scripts/backend-image.txt`](../scripts/backend-image.txt). Publication from source
-`fb3e0b6c286c1e13fe0a1dc70301acebdc715896` passed layer inspection, executable
+`929b51cefdff60cac88688cd336996ab568a6116` passed layer inspection, executable
 smoke testing and an anonymous pull in
-[this workflow run](https://github.com/seguler/aks-cpu-aware-lb/actions/runs/46519142497).
+[this workflow run](https://github.com/seguler/aks-cpu-aware-lb/actions/runs/46535829614).
 Only Linux/amd64 is currently built. Set `BACKEND_IMAGE` to another verified public
 GHCR digest when rebuilding this same instrumented backend; a generic image cannot
 supply the node CPU/RPS ORCA telemetry.
