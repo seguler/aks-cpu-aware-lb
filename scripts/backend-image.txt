@@ -1,1 +1,1 @@
-ghcr.io/seguler/aks-cpu-aware-lb-backend@sha256:1832e8ce8ba37ccae63d938925b3c03c65232281d210a115d4cd78227cec029e
+ghcr.io/seguler/aks-cpu-aware-lb-backend@sha256:88518b2f527dcc5ecfc15e953c8f8793a54bf6ab9e5e4f0de1f00274f4f8f591

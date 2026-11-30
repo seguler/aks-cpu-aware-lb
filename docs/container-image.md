@@ -34,9 +34,9 @@ Do not supply private registry credentials to customers as a workaround.
 
 The sample's verified public reference is in
 [`scripts/backend-image.txt`](../scripts/backend-image.txt). Publication from source
-`809ece4c63707b9b79f8e5d17719ff178daee1e2` passed layer inspection, executable
+`fb3e0b6c286c1e13fe0a1dc70301acebdc715896` passed layer inspection, executable
 smoke testing and an anonymous pull in
-[this workflow run](https://github.com/seguler/aks-cpu-aware-lb/actions/runs/46511521738).
+[this workflow run](https://github.com/seguler/aks-cpu-aware-lb/actions/runs/46519142497).
 Only Linux/amd64 is currently built. Set `BACKEND_IMAGE` to another verified public
 GHCR digest when rebuilding this same instrumented backend; a generic image cannot
 supply the node CPU/RPS ORCA telemetry.
