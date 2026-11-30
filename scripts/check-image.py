@@ -12,7 +12,8 @@ with tarfile.open(sys.argv[1]) as archive:
     config = json.load(archive.extractfile(manifest["Config"]))["config"]
     if config.get("User") != "65532:65532" or config.get("Entrypoint") != ["/backend"]:
         raise SystemExit("Unexpected image user/entrypoint.")
-    if config.get("Env") or config.get("Cmd") or config.get("Volumes"):
+    expected_env = ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"]
+    if config.get("Env") != expected_env or config.get("Cmd") or config.get("Volumes"):
         raise SystemExit("Unexpected embedded environment, command or volumes.")
     files = []
     for layer in manifest["Layers"]:
