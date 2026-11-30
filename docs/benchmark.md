@@ -31,6 +31,12 @@ is still checked before installing resources. These changes do not authorize ACR
 create permissions, bypass organizational authentication policies, or constitute a
 live routing/benchmark result.
 
+The default deployment now uses the verified, digest-pinned public image of this
+same instrumented backend. ACR creation and `--attach-acr` are removed, so their
+role assignment no longer gates this path. Installer Kubernetes administrator
+access remains necessary; no Azure Contributor-to-Kubernetes-admin inference is made.
+Public image verification is not a live gateway redistribution benchmark.
+
 Local unit/HTTP-harness tests use synthetic fixtures and are **not evidence of
 Azure gateway redistribution**. GitHub CI passed Go race tests, vet, Linux
 container build, released-CRD/core manifest validation and a local Gitleaks scan.

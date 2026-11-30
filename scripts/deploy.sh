@@ -21,13 +21,16 @@ if ! "$preflight_only" && ! "$confirm_costs"; then
 fi
 : "${SUBSCRIPTION:?Set SUBSCRIPTION locally; never commit it}"
 : "${RESOURCE_GROUP:?Set a NEW dedicated RESOURCE_GROUP}"
-: "${REGISTRY:?Set a globally unique REGISTRY name}"
 : "${KUBERNETES_VERSION:?Set an exact currently supported AKS patch >=1.32}"
 LOCATION="${LOCATION:-westus2}"
 SMALL_SKU="${SMALL_SKU:-Standard_D2s_v5}"
 LARGE_SKU="${LARGE_SKU:-Standard_D4s_v5}"
 SYSTEM_SKU="${SYSTEM_SKU:-Standard_D4s_v5}"
-BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-true}"
+BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-false}"
+BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
+[[ "$BACKEND_IMAGE" =~ ^ghcr\.io/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$ ]] || {
+    echo "BACKEND_IMAGE must be a verified public GHCR image pinned by SHA256 digest." >&2; exit 2;
+}
 [[ "$BOOTSTRAP_INSTALLER" == true || "$BOOTSTRAP_INSTALLER" == false ]] || {
     echo "BOOTSTRAP_INSTALLER must be true or false." >&2; exit 2;
 }
@@ -36,8 +39,8 @@ if "$BOOTSTRAP_INSTALLER"; then
         echo "Set INSTALLER_OBJECT_ID to the installing user's object ID in the selected tenant, or BOOTSTRAP_INSTALLER=false for an already authorized cluster administrator." >&2; exit 2;
     }
 fi
-[[ "$RESOURCE_GROUP" =~ ^[a-zA-Z0-9-]+$ && "$REGISTRY" =~ ^[a-z0-9]{5,40}$ ]] || {
-    echo "Invalid resource-group or registry name." >&2; exit 2;
+[[ "$RESOURCE_GROUP" =~ ^[a-zA-Z0-9-]+$ ]] || {
+    echo "Invalid resource-group name." >&2; exit 2;
 }
 [[ "$SMALL_SKU" != "$LARGE_SKU" ]] || { echo "Choose different backend VM SKUs." >&2; exit 2; }
 if ! [[ "$KUBERNETES_VERSION" =~ ^1\.([0-9]{1,3})\.[0-9]+$ ]]; then
@@ -81,6 +84,7 @@ group_exists="$(azc group exists --name "$RESOURCE_GROUP" -o tsv)"
 [[ "$group_exists" == false ]] || {
     echo "Refusing to reuse an existing resource group." >&2; exit 1;
 }
+if "$BOOTSTRAP_INSTALLER"; then
 permission_endpoint="https://management.azure.com/subscriptions/$subscription_id/providers/Microsoft.Authorization/permissions"
 permission_url="$permission_endpoint?api-version=2022-04-01"
 permissions='[]'
@@ -122,12 +126,15 @@ while IFS= read -r entry; do
     if "$allowed" && ! "$excluded"; then can_assign=true; fi
 done < <(jq -c '.[]' <<<"$permissions")
 if ! "$can_assign"; then
-    echo "Preflight did not establish roleAssignments/write for --attach-acr (and installer bootstrap if enabled). This subscription-parent read is NOT a demonstrated Azure authorization denial or proof of permissions at every child scope. Verify the active identity, applicable scope/PIM and conditions before retrying. No resources created." >&2
+    echo "Preflight did not establish roleAssignments/write for optional installer bootstrap. This subscription-parent read is NOT a demonstrated Azure authorization denial or proof of permissions at every child scope. Verify the active identity, applicable scope/PIM and conditions before retrying. No resources created." >&2
     exit 1
 fi
 echo "Role-assignment permission is advertised; this does NOT prove conditional/deny/policy or future assignment success."
+else
+    echo "Public image / preauthorized installer: no caller role assignments are requested. Existing Kubernetes administrator access is still required."
+fi
 for provider in Microsoft.ContainerService Microsoft.Network Microsoft.NetworkFunction \
-    Microsoft.ServiceNetworking Microsoft.Compute Microsoft.ContainerRegistry; do
+    Microsoft.ServiceNetworking Microsoft.Compute; do
     state="$(azc provider show --namespace "$provider" --query registrationState -o tsv)"
     [[ "$state" == Registered ]] || {
         echo "Required provider not Registered: $provider. Obtain scoped approval before registering it." >&2; exit 1;
@@ -146,17 +153,15 @@ if "$preflight_only"; then
 fi
 
 mkdir -p "$OUT"
-phase="resource group and ACR build"
+phase="resource group creation"
 azc group create --name "$RESOURCE_GROUP" --location "$LOCATION" --tags sample=aks-cpu-aware-lb -o none
 created=true
-azc acr create --resource-group "$RESOURCE_GROUP" --name "$REGISTRY" --sku Basic -o none
-azc acr build --registry "$REGISTRY" --image cpu-backend:v1 "$ROOT" -o none
-phase="AKS creation and ACR role assignment"
+phase="AKS creation"
 azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$LOCATION" \
     --kubernetes-version "$KUBERNETES_VERSION" --tier free --nodepool-name system \
     --node-count 2 --node-vm-size "$SYSTEM_SKU" --node-osdisk-size 64 \
     --network-plugin azure --enable-oidc-issuer --enable-workload-identity \
-    --enable-gateway-api --enable-application-load-balancer --attach-acr "$REGISTRY" \
+    --enable-gateway-api --enable-application-load-balancer \
     --enable-aad --enable-azure-rbac --disable-local-accounts --generate-ssh-keys -o none
 if "$BOOTSTRAP_INSTALLER"; then
     cluster_id="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query id -o tsv)"
@@ -164,14 +169,6 @@ if "$BOOTSTRAP_INSTALLER"; then
     azc role assignment create --assignee-object-id "$INSTALLER_OBJECT_ID" --assignee-principal-type User \
         --role "Azure Kubernetes Service RBAC Cluster Admin" --scope "$cluster_id" -o none
 fi
-phase="heterogeneous user pools"
-for pool in small large; do
-    sku="$SMALL_SKU"
-    [[ "$pool" == large ]] && sku="$LARGE_SKU"
-    azc aks nodepool add -g "$RESOURCE_GROUP" --cluster-name cpu-demo --name "$pool" \
-        --node-vm-size "$sku" --node-count 1 --node-osdisk-size 64 --mode User \
-        --labels cpu-aware-demo=true --node-taints cpu-aware-demo=true:NoSchedule -o none
-done
 azc aks get-credentials -g "$RESOURCE_GROUP" -n cpu-demo --file "$KUBECONFIG" -o none
 kubelogin convert-kubeconfig --login azurecli --kubeconfig "$KUBECONFIG"
 wait_resource() {
@@ -193,6 +190,14 @@ if ! "$installer_ready"; then
     echo "Installer does not have cluster-administrator access after the propagation wait. No sample Kubernetes resources installed; use an authorized installer and clean up the NEW Azure resources." >&2
     exit 1
 fi
+phase="heterogeneous user pools"
+for pool in small large; do
+    sku="$SMALL_SKU"
+    [[ "$pool" == large ]] && sku="$LARGE_SKU"
+    azc aks nodepool add -g "$RESOURCE_GROUP" --cluster-name cpu-demo --name "$pool" \
+        --node-vm-size "$sku" --node-count 1 --node-osdisk-size 64 --mode User \
+        --labels cpu-aware-demo=true --node-taints cpu-aware-demo=true:NoSchedule -o none
+done
 phase="managed controller and Kubernetes resources"
 wait_resource crd/backendloadbalancingpolicy.alb.networking.azure.io
 kc wait --for=condition=Established crd/backendloadbalancingpolicy.alb.networking.azure.io --timeout=180s
@@ -210,9 +215,8 @@ export DEMO_TOKEN
 jq -n '{apiVersion:"v1",kind:"Secret",metadata:{name:"demo-auth",namespace:"cpu-aware"},
     type:"Opaque",stringData:{token:env.DEMO_TOKEN}}' | kc apply -f -
 unset DEMO_TOKEN
-image="$(azc acr show --name "$REGISTRY" --query loginServer -o tsv)/cpu-backend:v1"
 backend="$(< "$ROOT/k8s/backend.yaml")"
-backend="${backend/SAMPLE_IMAGE/$image}"
+backend="${backend/SAMPLE_IMAGE/$BACKEND_IMAGE}"
 printf '%s\n' "$backend" | kc apply --dry-run=server --validate=strict -f -
 printf '%s\n' "$backend" | kc apply -f -
 kc rollout status daemonset/backend -n cpu-aware --timeout=300s

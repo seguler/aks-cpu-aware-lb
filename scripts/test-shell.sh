@@ -43,7 +43,7 @@ case "$1 $2" in
         if [[ "${MOCK_MODE:-}" == missing-preview && "$*" == *ApplicationLoadBalancerPreview* ]]; then
             echo NotRegistered
         else echo Registered; fi ;;
-    "group create"|"acr create"|"acr build"|"aks create"|"aks nodepool"|"aks get-credentials"|"role assignment")
+    "group create"|"aks create"|"aks nodepool"|"aks get-credentials"|"role assignment")
         [[ "${MOCK_PROVISION:-}" == true ]] || exit 99 ;;
     "aks show")
         [[ "${MOCK_PROVISION:-}" == true ]] || exit 99
@@ -62,7 +62,9 @@ MOCK
 done
 export PATH="$temporary/bin:$PATH" MOCK_CALLS="$temporary/calls"
 export SUBSCRIPTION=fixture-subscription RESOURCE_GROUP=fixture-demo REGISTRY=fixtureregistry KUBERNETES_VERSION=1.36.5
-export BOOTSTRAP_INSTALLER=false
+export BOOTSTRAP_INSTALLER=true
+fixture_object_id="$(printf '%08d-%04d-%04d-%04d-%012d' 0 0 0 0 0)"
+export INSTALLER_OBJECT_ID="$fixture_object_id"
 expect_failure() {
     if "$@" >"$temporary/stdout" 2>"$temporary/stderr"; then
         echo "Expected failure did not occur." >&2; exit 1
@@ -71,13 +73,20 @@ expect_failure() {
 export MOCK_MODE=deny
 expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'NOT a demonstrated Azure authorization denial' "$temporary/stderr"
+: >"$MOCK_CALLS"
+BOOTSTRAP_INSTALLER=false bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
+grep -q 'no caller role assignments are requested' "$temporary/stdout"
+if grep -q '/permissions?' "$MOCK_CALLS"; then
+    echo "Public image / preauthorized installer unexpectedly required assignment-write evidence." >&2; exit 1
+fi
+BACKEND_IMAGE=ghcr.io/fixture/backend:latest expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
+grep -q 'pinned by SHA256 digest' "$temporary/stderr"
 export MOCK_MODE=allow
 bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
 grep -q 'No resources created' "$temporary/stdout"
 BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID=invalid \
     expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'Set INSTALLER_OBJECT_ID' "$temporary/stderr"
-fixture_object_id="$(printf '%08d-%04d-%04d-%04d-%012d' 0 0 0 0 0)"
 BOOTSTRAP_INSTALLER=true INSTALLER_OBJECT_ID="$fixture_object_id" \
     bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
 grep -q 'no Microsoft Graph lookup is required' "$temporary/stdout"
@@ -125,8 +134,11 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$temporary/bin/sleep"
 chmod +x "$temporary/bin/sleep"
 export MOCK_MODE=allow MOCK_PROVISION=true
 : >"$MOCK_CALLS"
-expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+BOOTSTRAP_INSTALLER=false expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q 'Installer does not have cluster-administrator access' "$temporary/stderr"
+if grep -Eq '(^acr |--attach-acr)' "$MOCK_CALLS"; then
+    echo "Public image deployment unexpectedly requested ACR setup." >&2; exit 1
+fi
 if grep -q 'role assignment create' "$MOCK_CALLS"; then
     echo "Preauthorized installer mode unexpectedly created an installer role assignment." >&2; exit 1
 fi

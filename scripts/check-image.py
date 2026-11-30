@@ -21,7 +21,7 @@ with tarfile.open(sys.argv[1]) as archive:
             for entry in contents:
                 if entry.isdir():
                     continue
-                if not entry.isfile() or entry.name.lstrip("./") != "backend":
+                if not entry.isfile() or entry.name.removeprefix("./") != "backend":
                     raise SystemExit("Unexpected image layer content.")
                 files.append(entry.name)
     if len(files) != 1:

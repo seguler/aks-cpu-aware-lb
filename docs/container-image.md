@@ -26,8 +26,17 @@ layers, and performs a bounded executable smoke test before pushing. Its
 short-lived `GITHUB_TOKEN` has only repository read and package write permissions.
 It runs only by manual dispatch on `main`, never on untrusted pull requests.
 
-**First publication:** GitHub container packages start private, independently of
-repository visibility. The package owner must set this backend package to
+**First publication:** package visibility is independent of repository visibility.
+If anonymous pulls are denied, the package owner must set this backend package to
 **Public** in GitHub package settings. The workflow's final anonymous pull check
 must pass before the image can be advertised as a no-credential default.
 Do not supply private registry credentials to customers as a workaround.
+
+The sample's verified public reference is in
+[`scripts/backend-image.txt`](../scripts/backend-image.txt). Publication from source
+`1fb2ef337861d813447abea451e6b7d47b196dc7` passed layer inspection, executable
+smoke testing and an anonymous pull in
+[this workflow run](https://github.com/seguler/aks-cpu-aware-lb/actions/runs/46484755993).
+Only Linux/amd64 is currently built. Set `BACKEND_IMAGE` to another verified public
+GHCR digest when rebuilding this same instrumented backend; a generic image cannot
+supply the node CPU/RPS ORCA telemetry.

@@ -23,7 +23,11 @@ jobs:
         bash scripts/test-shell.sh
     - name: Released CRD and core Kubernetes schemas
       run: bash scripts/check-manifests.sh
-    - run: docker build -t cpu-backend:check .
+    - name: Build and inspect runtime image
+      run: |
+        docker build -t cpu-backend:check .
+        docker save cpu-backend:check -o "$RUNNER_TEMP/backend-image.tar"
+        python3 scripts/check-image.py "$RUNNER_TEMP/backend-image.tar"
     - name: Secret scan (local process, no external scan service)
       run: |
         go install github.com/zricethezav/gitleaks/v8@v8.24.3
