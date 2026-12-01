@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="450" viewBox="0 0 840 450" role="img" aria-labelledby="title description">
+<title id="title">D4s_v3 and D4s_v6: successful throughput</title>
+<desc id="description">Successful throughput by strategy and client level. See the benchmark tables for CPU, latency and errors.</desc>
+<rect width="840" height="450" fill="white"/>
+<g font-family="system-ui, sans-serif" fill="#1f2328">
+<text x="80" y="30" font-size="20" font-weight="600">Successful requests per second</text>
+<text x="80" y="52" font-size="13">One 4-vCPU D4s_v3 + one 4-vCPU D4s_v6; identical CPU work</text>
+<path d="M80 350H805" stroke="#d1d9e0"/>
+<text x="68" y="355" text-anchor="end" font-size="13">0</text>
+<path d="M80 294H805" stroke="#d1d9e0"/>
+<text x="68" y="299" text-anchor="end" font-size="13">50</text>
+<path d="M80 238H805" stroke="#d1d9e0"/>
+<text x="68" y="243" text-anchor="end" font-size="13">100</text>
+<path d="M80 182H805" stroke="#d1d9e0"/>
+<text x="68" y="187" text-anchor="end" font-size="13">150</text>
+<path d="M80 126H805" stroke="#d1d9e0"/>
+<text x="68" y="131" text-anchor="end" font-size="13">200</text>
+<path d="M80 70H805" stroke="#d1d9e0"/>
+<text x="68" y="75" text-anchor="end" font-size="13">250</text>
+<rect x="139" y="285.385" width="44" height="64.615" fill="#57606a" data-clients="8" data-mode="round-robin" data-rps="57.69187327471843"><title>8 clients, round-robin: 57.69 successful RPS</title></rect>
+<text x="161" y="276.385" text-anchor="middle" font-size="13" font-weight="600">57.7</text>
+<rect x="193" y="238.101" width="44" height="111.899" fill="#8250df" data-clients="8" data-mode="least-request" data-rps="99.90969682607638"><title>8 clients, least-request: 99.91 successful RPS</title></rect>
+<text x="215" y="229.101" text-anchor="middle" font-size="13" font-weight="600">99.9</text>
+<rect x="247" y="209.018" width="44" height="140.982" fill="#0969da" data-clients="8" data-mode="load-aware" data-rps="125.87642596473164"><title>8 clients, load-aware: 125.88 successful RPS</title></rect>
+<text x="269" y="200.018" text-anchor="middle" font-size="13" font-weight="600">125.9</text>
+<text x="220" y="376" text-anchor="middle" font-size="14">8 clients</text>
+<rect x="369" y="255.946" width="44" height="94.054" fill="#57606a" data-clients="32" data-mode="round-robin" data-rps="83.97684144750357"><title>32 clients, round-robin: 83.98 successful RPS</title></rect>
+<text x="391" y="246.946" text-anchor="middle" font-size="13" font-weight="600">84.0</text>
+<rect x="423" y="203.336" width="44" height="146.664" fill="#8250df" data-clients="32" data-mode="least-request" data-rps="130.94982270868908"><title>32 clients, least-request: 130.95 successful RPS</title></rect>
+<text x="445" y="194.336" text-anchor="middle" font-size="13" font-weight="600">130.9</text>
+<rect x="477" y="159.188" width="44" height="190.812" fill="#0969da" data-clients="32" data-mode="load-aware" data-rps="170.36747084789357"><title>32 clients, load-aware: 170.37 successful RPS</title></rect>
+<text x="499" y="150.188" text-anchor="middle" font-size="13" font-weight="600">170.4</text>
+<text x="450" y="376" text-anchor="middle" font-size="14">32 clients</text>
+<rect x="599" y="127.586" width="44" height="222.414" fill="#57606a" data-clients="64" data-mode="round-robin" data-rps="198.58422104026783"><title>64 clients, round-robin: 198.58 successful RPS</title></rect>
+<text x="621" y="118.586" text-anchor="middle" font-size="13" font-weight="600">198.6</text>
+<rect x="653" y="150.727" width="44" height="199.273" fill="#8250df" data-clients="64" data-mode="least-request" data-rps="177.92268266691775"><title>64 clients, least-request: 177.92 successful RPS</title></rect>
+<text x="675" y="141.727" text-anchor="middle" font-size="13" font-weight="600">177.9</text>
+<rect x="707" y="110.378" width="44" height="239.622" fill="#0969da" data-clients="64" data-mode="load-aware" data-rps="213.94850218456025"><title>64 clients, load-aware: 213.95 successful RPS</title></rect>
+<text x="729" y="101.378" text-anchor="middle" font-size="13" font-weight="600">213.9</text>
+<text x="680" y="376" text-anchor="middle" font-size="14">64 clients</text>
+<rect x="165" y="396" width="16" height="16" fill="#57606a"/>
+<text x="189" y="409" font-size="14">Round robin</text>
+<rect x="350" y="396" width="16" height="16" fill="#8250df"/>
+<text x="374" y="409" font-size="14">Least-request</text>
+<rect x="535" y="396" width="16" height="16" fill="#0969da"/>
+<text x="559" y="409" font-size="14">Load-aware</text>
+<text x="420" y="438" text-anchor="middle" font-size="12">Successful RPS excludes errors. Compare CPU, latency and error rates in the results table.</text>
+</g></svg>

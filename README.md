@@ -51,40 +51,40 @@ kubectl patch backendloadbalancingpolicy demo -n cpu-aware --type=merge \
   -p '{"spec":{"loadBalancing":{"strategy":"least-request","loadAware":null}}}'
 ```
 
-## Measured: D4s_v3 vs D4s_v6
+## Measured: three strategies on D4s_v3 / D4s_v6
 
-**Same four vCPUs per backend, same CPU-bound work, three alternating trials per
-client level.** At 8 clients, load-aware delivered **150.33 vs 55.63 successful
-RPS (2.70x)** with no errors in either mode. This historical dataset does not
-include least-request.
+**Same four vCPUs per backend, same CPU-bound work, three rotating trials per
+client level.** Least-request beat round robin at 8/32 clients; load-aware had
+the highest aggregate RPS at all three levels. At 64 clients every strategy had
+errors, one least-request trial slowed sharply, and load-aware did not improve p99.
+The client ran in a nonprivileged Pod on an existing **system node**, over verified
+HTTPS. These are within-run comparisons, not like-for-like with older workstation runs.
 
-![Successful requests per second by client concurrency, round robin versus load-aware](docs/generation-throughput.svg)
+![Successful RPS for round robin, least-request and load-aware](docs/strategy-throughput.svg)
 
-| Clients | p99 ms, RR / load-aware | HTTP 503 errors, RR / load-aware |
-|---|---:|---:|
-| 8 | 351.9 / 266.1 | 0 / 0 |
-| 32 | 1426.7 / 1259.6 | 43 (0.21%) / 4 (0.009%) |
-| 64 | 1357.3 / 1371.4 | 6925 (10.64%) / 1971 (3.12%) |
+| Clients | Strategy | Successful RPS | p99 ms | HTTP 503s (error rate) | v3 CPU | v6 CPU | Overall CPU |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 8 | Round robin | 57.69 | 348.1 | 0 (0.000%) | 92.17% | 17.69% | 54.93% |
+| 8 | Least-request | 99.91 | 293.3 | 0 (0.000%) | 86.91% | 27.41% | 57.16% |
+| 8 | Load-aware | 125.88 | 304.9 | 0 (0.000%) | 41.96% | 74.27% | 58.11% |
+| 32 | Round robin | 83.98 | 1370.7 | 65 (0.286%) | 76.90% | 38.72% | 57.81% |
+| 32 | Least-request | 130.95 | 1265.0 | 58 (0.164%) | 83.82% | 45.93% | 64.87% |
+| 32 | Load-aware | 170.37 | 1128.9 | 0 (0.000%) | 59.50% | 66.04% | 62.77% |
+| 64 | Round robin | 198.58 | 1285.8 | 17748 (24.869%) | 40.14% | 84.66% | 62.40% |
+| 64 | Least-request | 177.92 | 1290.6 | 18471 (27.771%) | 52.82% | 82.07% | 67.45% |
+| 64 | Load-aware | 213.95 | 1302.0 | 3616 (5.891%) | 66.90% | 83.94% | 75.42% |
 
-| Clients | Strategy | Average v3 CPU | Average v6 CPU | Overall mean node CPU |
-|---|---|---:|---:|---:|
-| 8 | Round robin | 86.41% | 19.50% | 52.96% |
-| 8 | Load-aware | 48.57% | 48.63% | 48.60% |
-| 32 | Round robin | 75.46% | 32.86% | 54.16% |
-| 32 | Load-aware | 52.69% | 46.23% | 49.46% |
-| 64 | Round robin | 59.16% | 85.48% | 72.32% |
-| 64 | Load-aware | 71.65% | 88.41% | 80.03% |
+RPS aggregates three phases; p99 is the median of three **success-only** phase
+percentiles, not a pooled percentile. All request errors were HTTP 503s.
+CPU averages give each node/phase equal weight, not each request. Load-aware reduced
+the mean v3/v6 CPU gap at each level, but used **more overall CPU at 64 clients**:
+better balance/utilization does not mean uniformly lower CPU or guaranteed efficiency.
+[All 27 phases, traffic shares, CPU samples and caveats](docs/benchmark.md#three-way-comparison-with-a-controlled-client).
+Both disposable and managed resource groups were verified deleted.
 
-CPU averages use each node's per-phase mean equally, not request counts.
-Load-aware balanced CPU at low load but used **more overall CPU at 64 clients**;
-lower CPU alone is not efficiency when completed throughput differs.
-
-RPS aggregates three phases; historical p99 includes failed requests and is the
-median of per-phase percentiles (new runs measure success latency only). At the highest
-tested load the gain was **5.2%**, both modes had errors, and p99 did not improve:
-this is not an error-free maximum-capacity claim. [All 18 phases and caveats](docs/benchmark.md).
-An earlier D2s_v5/D4s_v5 test shifted the larger node's share from **50.07% to
-76.92%**, without consistent throughput improvement. Both test clusters were deleted.
+Earlier workstation/HTTP results are archived separately in the detailed results.
+The D2s_v5/D4s_v5 test shifted the larger node's successful share from **50.07% to
+76.92%**, without consistent throughput improvement.
 
 ## Quickstart (Linux / Bash)
 
