@@ -1,5 +1,28 @@
 # Benchmark results
 
+## HTTPS smoke validation
+
+The hardened sample passed a separate short live test on November 30, 2026:
+verified-CA HTTPS curl and a 10-second benchmark returned **517 successful
+requests, zero errors**, two backends, 100% ORCA emission and no leaked headers.
+The benchmark used success-only latency output. Certificate validation failed
+without the per-deploy CA as expected; the live Gateway had only HTTPS/443 and
+plain HTTP returned no response. Responses used hashed node/pod IDs, and neither
+auth nor TLS Secret contained a last-applied-configuration annotation.
+
+The source-IP NSG was attached to the association subnet with operator `/32`
+HTTPS allow, AzureLoadBalancer health allow, and other-source 80/443 deny rules.
+A separate external-source negative probe was **not** performed.
+This validates the sample's TLS termination path, not backend-hop encryption
+or a new performance A/B comparison. Backend traffic remains HTTP inside the VNet.
+The verified public image was built from
+`929b51cefdff60cac88688cd336996ab568a6116`.
+Smoke checks finished at **23:45:39 UTC November 30** and teardown started immediately.
+Native cleanup verified both disposable and managed groups absent at
+**00:01:56 UTC December 1**; independent ARM reads confirmed at **00:02:01 UTC**.
+The generated kubeconfig/public certificate were removed and both watchdogs exited,
+before the fixed 00:55:22 UTC deadline; shared registrations were retained.
+
 ## Equal-core D4s_v3 / D4s_v6 throughput results
 
 **Load-aware improved successful throughput at every tested client level**, but

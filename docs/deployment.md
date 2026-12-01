@@ -97,7 +97,11 @@ with **Azure CNI and AKS-managed VNet**, enables OIDC/workload identity and mana
 Gateway API/ALB add-ons, grants your user cluster-admin at the new cluster scope,
 runs `az aks get-credentials` and `kubelogin`, waits boundedly for RBAC propagation,
 adds two labeled/tainted user pools, and installs the backend + gateway + policy.
-It refuses to reuse an existing group.
+It refuses to reuse an existing group, rechecks immediately before creation,
+and requires ARM's HTTP 201 new-create response before enabling automatic cleanup.
+A conditional PUT requests create-only behavior; an update/uncertain response
+stops provisioning and automatic deletion. Inspect the requested group privately
+if creation cannot be confirmed.
 `--preflight-only` is read-only and checks tools, registered providers/features,
 valid Linux authentication and tenant/user context.
 It does not call Microsoft Graph or require directory-read access.

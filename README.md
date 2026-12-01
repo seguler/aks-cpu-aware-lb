@@ -13,7 +13,7 @@ Python 3, and Go 1.26+ for benchmarking. Check the
 
 ```mermaid
 flowchart LR
-    C[Client] --> G[Application Gateway for Containers]
+    C[Client] -->|HTTPS| G[Application Gateway for Containers]
     G --> A[Backend pod on SKU A]
     G --> B[Backend pod on SKU B]
     A -. read node CPU .-> M[AKS NodeMetrics]

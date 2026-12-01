@@ -2,7 +2,7 @@
 
 ```mermaid
 flowchart LR
-  client[Authenticated demo client] --> gateway[Application Gateway for Containers]
+  client[Authenticated demo client] -->|HTTPS| gateway[Application Gateway for Containers]
   controller[AKS managed ALB add-on] -. Gateway API and policy .-> gateway
   gateway --> service[One Service endpoint set]
   service --> small[Backend pod on smaller VM]
