@@ -298,6 +298,18 @@ do not open the listener to the internet to resolve a connection timeout. This r
 on the [documented NSG enforcement for associations created on/after April 23, 2026](https://learn.microsoft.com/azure/application-gateway/for-containers/application-gateway-for-containers-components#network-security-groups-on-the-association-subnet);
 older associations always allow 80/443 and are not an equivalent security boundary.
 The script refuses to replace an unexpected existing association NSG.
+For a controlled client without stable workstation egress, set
+`export BENCHMARK_ORIGIN=cluster` **before both deployment and benchmarking**.
+The installer allows only the new cluster's ARM-reported effective outbound
+public IPs as `/32`s, ignoring workstation-IP settings. It verifies HTTPS from
+a nonprivileged temporary client Pod pinned to a **system** node, never a backend
+node. The same locally built static Go benchmark binary and public CA are copied
+into that Pod; its bearer token comes directly from the existing Secret.
+No Kubernetes API token is mounted. The pinned build-toolchain image supplies
+only a temporary shell; no compilation occurs in the Pod. Benchmark completion
+deletes it; a three-hour Pod deadline and normal resource-group cleanup also apply.
+This mode requires the sample's Standard Load Balancer egress and Go during
+deployment. Its in-Azure client location is not like-for-like with workstation runs.
 AGC also supports [WAF policies](https://learn.microsoft.com/azure/application-gateway/for-containers/how-to-waf-gateway-api);
 they are not needed for this source-IP restriction, and add policy/identity/cost setup.
 

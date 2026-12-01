@@ -28,6 +28,10 @@ SMALL_SKU="${SMALL_SKU:-Standard_D2s_v5}"
 LARGE_SKU="${LARGE_SKU:-Standard_D4s_v5}"
 SYSTEM_SKU="${SYSTEM_SKU:-Standard_D4s_v5}"
 AUTH_MODE="${AUTH_MODE:-entra-rbac}"
+BENCHMARK_ORIGIN="${BENCHMARK_ORIGIN:-local}"
+[[ "$BENCHMARK_ORIGIN" == local || "$BENCHMARK_ORIGIN" == cluster ]] || {
+    echo "BENCHMARK_ORIGIN must be local or cluster." >&2; exit 2;
+}
 BOOTSTRAP_INSTALLER="${BOOTSTRAP_INSTALLER:-true}"
 INSTALLER_PRINCIPAL_TYPE="${INSTALLER_PRINCIPAL_TYPE:-User}"
 BACKEND_IMAGE="${BACKEND_IMAGE:-$(< "$ROOT/scripts/backend-image.txt")}"
@@ -70,29 +74,37 @@ if (( 10#${BASH_REMATCH[1]} < 32 )); then
     echo "Use a supported AKS patch >=1.32." >&2; exit 2
 fi
 tools=(az jq kubectl openssl curl python3)
+if [[ "$BENCHMARK_ORIGIN" == cluster ]]; then tools+=(go); fi
 if [[ "$AUTH_MODE" == entra-rbac ]]; then tools+=(kubelogin); fi
 for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing required Linux tool: $tool" >&2; exit 2; }
 done
-OPERATOR_IPV4S="${OPERATOR_IPV4S:-${OPERATOR_IPV4:-$(curl -4 --fail --silent --show-error --max-time 10 https://api.ipify.org)}}"
-[[ "$OPERATOR_IPV4S" != *$'\n'* && "$OPERATOR_IPV4S" != *$'\r'* ]] || {
-    echo "Use a space-separated OPERATOR_IPV4S list of operator IPv4 addresses." >&2; exit 2;
-}
-read -r -a operator_addresses <<<"$OPERATOR_IPV4S"
-(( ${#operator_addresses[@]} > 0 )) || {
-    echo "Set OPERATOR_IPV4 or OPERATOR_IPV4S to the operator's public IPv4 addresses." >&2; exit 2;
+set_operator_prefixes() {
+    local addresses="$1" address octet
+    local -a operator_addresses octets
+    [[ "$addresses" != *$'\n'* && "$addresses" != *$'\r'* ]] || {
+        echo "Use a space-separated OPERATOR_IPV4S list of operator IPv4 addresses." >&2; exit 2;
+    }
+    read -r -a operator_addresses <<<"$addresses"
+    (( ${#operator_addresses[@]} > 0 )) || {
+        echo "Set OPERATOR_IPV4 or OPERATOR_IPV4S to the operator's public IPv4 addresses." >&2; exit 2;
+    }
+    operator_prefixes=()
+    for address in "${operator_addresses[@]}"; do
+        [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || {
+            echo "Invalid operator IPv4 address; CIDR ranges and wildcards are not accepted." >&2; exit 2;
+        }
+        IFS=. read -r -a octets <<<"$address"
+        for octet in "${octets[@]}"; do
+            (( 10#$octet <= 255 )) || { echo "Invalid operator IPv4 address." >&2; exit 2; }
+        done
+        operator_prefixes+=("$address/32")
+    done
 }
 operator_prefixes=()
-for address in "${operator_addresses[@]}"; do
-    [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || {
-        echo "Invalid operator IPv4 address; CIDR ranges and wildcards are not accepted." >&2; exit 2;
-    }
-    IFS=. read -r -a octets <<<"$address"
-    for octet in "${octets[@]}"; do
-        (( 10#$octet <= 255 )) || { echo "Invalid operator IPv4 address." >&2; exit 2; }
-    done
-    operator_prefixes+=("$address/32")
-done
+if [[ "$BENCHMARK_ORIGIN" == local ]]; then
+    set_operator_prefixes "${OPERATOR_IPV4S:-${OPERATOR_IPV4:-$(curl -4 --fail --silent --show-error --max-time 10 https://api.ipify.org)}}"
+fi
 azc() { az "$@" --subscription "$SUBSCRIPTION" --only-show-errors; }
 kc() { kubectl --kubeconfig "$KUBECONFIG" "$@"; }
 created=false
@@ -197,6 +209,7 @@ azc aks create --resource-group "$RESOURCE_GROUP" --name cpu-demo --location "$L
     --kubernetes-version "$KUBERNETES_VERSION" --tier free --nodepool-name system \
     --node-count 2 --node-vm-size "$SYSTEM_SKU" --node-osdisk-size 64 \
     --network-plugin azure --enable-oidc-issuer --enable-workload-identity \
+    --outbound-type loadBalancer \
     --enable-gateway-api --enable-application-load-balancer \
     "${auth_arguments[@]}" --generate-ssh-keys -o none
 if "$BOOTSTRAP_INSTALLER"; then
@@ -278,6 +291,21 @@ printf '%s\n' "$backend" | kc apply --dry-run=server --validate=strict -f -
 printf '%s\n' "$backend" | kc apply -f -
 kc rollout status daemonset/backend -n cpu-aware --timeout=300s
 mc="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query nodeResourceGroup -o tsv)"
+if [[ "$BENCHMARK_ORIGIN" == cluster ]]; then
+    # Only the new cluster's ARM-authoritative outbound addresses may reach AGC.
+    network="$(azc aks show -g "$RESOURCE_GROUP" -n cpu-demo --query networkProfile -o json)"
+    jq -e '.outboundType == "loadBalancer"' <<<"$network" >/dev/null || {
+        echo "In-cluster benchmarking requires Standard Load Balancer egress." >&2; exit 1;
+    }
+    outbound_ids="$(jq -er '.loadBalancerProfile.effectiveOutboundIPs |
+        if length > 0 then .[].id else error("Missing effective outbound IPs") end' <<<"$network")"
+    outbound_addresses=
+    while IFS= read -r outbound_id; do
+        address="$(azc network public-ip show --ids "$outbound_id" --query ipAddress -o tsv)"
+        outbound_addresses+="$address "
+    done <<<"$outbound_ids"
+    set_operator_prefixes "$outbound_addresses"
+fi
 subnet="$(azc network vnet list -g "$mc" -o json |
     jq -er '[.[].subnets[] | select(.name == "aks-appgateway")] |
         if length == 1 then .[0].id else error("Expected one managed aks-appgateway subnet") end')"
@@ -308,6 +336,19 @@ install_certificate "$host"
 cp "$tls_directory/cert.pem" "$OUT/gateway-ca.crt"
 # Require verified TLS with the final hostname, not merely Gateway Programmed.
 tls_ready=false
+if [[ "$BENCHMARK_ORIGIN" == cluster ]]; then
+    # shellcheck source=scripts/cluster-client.sh
+    source "$ROOT/scripts/cluster-client.sh"
+    prepare_cluster_client "$OUT/gateway-ca.crt"
+    for ((attempt=0; attempt<5; attempt++)); do
+        if run_cluster_client -url "https://$host/work" -ca-file /work/gateway-ca.crt \
+            -duration 10s -warmup 30s -concurrency 1 >"$OUT/client-probe.json" &&
+            jq -e '.successfulRequests > 0 and .errors == 0 and .unexpectedOrcaHeaders == 0' "$OUT/client-probe.json" >/dev/null; then
+            tls_ready=true; break
+        fi
+        sleep 5
+    done
+else
 for ((attempt=0; attempt<60; attempt++)); do
     if status="$(curl --silent --show-error --max-time 10 --cacert "$OUT/gateway-ca.crt" \
         --output /dev/null --write-out '%{http_code}' "https://$host/work")" && [[ "$status" == 401 ]]; then
@@ -315,6 +356,7 @@ for ((attempt=0; attempt<60; attempt++)); do
     fi
     sleep 5
 done
+fi
 "$tls_ready" || {
     echo "Verified Gateway TLS did not converge. Confirm the operator /32 allowlist matches AGC-bound NAT egress; Gateway Programmed alone does not establish client connectivity." >&2
     exit 1

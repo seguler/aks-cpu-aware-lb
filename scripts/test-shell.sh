@@ -39,6 +39,9 @@ case "$1 $2" in
     "network nsg")
         [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
         if [[ "$*" == *"nsg create"* ]]; then echo fixture-nsg; fi ;;
+    "network public-ip")
+        [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
+        if [[ "$*" == *fixture-ip-one* ]]; then echo 192.0.2.10; else echo 192.0.2.11; fi ;;
     "resource list")
         [[ "${MOCK_MODE:-}" == gateway-timeout ]] || exit 99
         echo /subscriptions/fixture-subscription/resourceGroups/fixture-cluster/providers/Microsoft.ServiceNetworking/trafficControllers/fixture ;;
@@ -57,6 +60,10 @@ case "$1 $2" in
     "aks list") echo '[]' ;;
     "aks show")
         [[ "${MOCK_PROVISION:-}" == true ]] || exit 99
+        if [[ "$*" == *"--query networkProfile"* ]]; then
+            echo '{"outboundType":"loadBalancer","loadBalancerProfile":{"effectiveOutboundIPs":[{"id":"fixture-ip-one"},{"id":"fixture-ip-two"}]}}'
+            exit
+        fi
         echo fixture-cluster ;;
     *) echo "Unexpected Azure operation in read-only test" >&2; exit 99 ;;
 esac
@@ -84,6 +91,17 @@ for tool in kubectl kubelogin; do
 printf '%s %s\n' "${0##*/}" "$*" >>"$MOCK_CALLS"
 if [[ "${MOCK_MODE:-}" == benchmark && "${0##*/}" == kubectl ]]; then
     case "$*" in
+        *"get pod benchmark-client "*)
+            echo '{"spec":{"nodeName":"fixture-system"}}' ;;
+        *"get node fixture-system "*)
+            if [[ "${MOCK_CLIENT_BACKEND:-}" == true ]]; then
+                echo '{"metadata":{"labels":{"kubernetes.azure.com/mode":"user","cpu-aware-demo":"true"}}}'
+            else echo '{"metadata":{"labels":{"kubernetes.azure.com/mode":"system"}}}'; fi ;;
+        *"exec -i "*) cat >/dev/null ;;
+        *"exec "*" -- /work/bench "*)
+            while [[ "$1" != /work/bench ]]; do shift; done
+            shift
+            exec "$MOCK_BENCH_BINARY" "$@" ;;
         *"get gateway "*) echo '{"status":{"addresses":[{"value":"fixture.invalid"}]}}' ;;
         *"get secret "*) printf '{"data":{"token":"%s"}}\n' "$(printf %s fixture-test-token | base64)" ;;
         *"get backendloadbalancingpolicy "*)
@@ -271,6 +289,13 @@ grep -q 'network nsg rule create .*--source-address-prefixes 192.0.2.1/32 .*443'
 TMPDIR="$temporary" AUTH_MODE=local-admin OPERATOR_IPV4S='192.0.2.1 198.51.100.2' \
     expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
 grep -q 'network nsg rule create .*--source-address-prefixes 192.0.2.1/32 198.51.100.2/32 .*443' "$MOCK_CALLS"
+: >"$MOCK_CALLS"
+TMPDIR="$temporary" AUTH_MODE=local-admin BENCHMARK_ORIGIN=cluster OPERATOR_IPV4S='198.51.100.99' \
+    expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q 'network nsg rule create .*--source-address-prefixes 192.0.2.10/32 192.0.2.11/32 .*443' "$MOCK_CALLS"
+if grep -q -- '--source-address-prefixes 198.51.100.99' "$MOCK_CALLS"; then
+    echo "Cluster-origin mode allowed an external operator address." >&2; exit 1
+fi
 if find "$temporary" -name key.pem | grep -q .; then
     echo "Temporary TLS key survived deployment exit." >&2; exit 1
 fi
@@ -279,13 +304,16 @@ cleanup_line="$(grep -n scoped-cleanup "$MOCK_CALLS" | cut -d: -f1)"
 (( diagnostic_line < cleanup_line ))
 mkdir -p "$temporary/sample/scripts" "$temporary/sample/k8s"
 cp "$ROOT/scripts/benchmark.sh" "$temporary/sample/scripts/"
+cp "$ROOT/scripts/cluster-client.sh" "$temporary/sample/scripts/"
 cp "$ROOT/k8s/policy.yaml" "$temporary/sample/k8s/"
+cp "$ROOT/k8s/benchmark-client.yaml" "$temporary/sample/k8s/"
 printf fixture-certificate >"$temporary/ca.crt"
 export CA_FILE="$temporary/ca.crt"
 cat >"$temporary/bin/go" <<'MOCK'
 #!/bin/bash
-[[ "$1 $2" == "build -o" ]] || exit 99
-cat >"$3" <<'BENCH'
+[[ "$1" == build ]] || exit 99
+while [[ "$1" != -o ]]; do shift; done
+cat >"$2" <<'BENCH'
 #!/bin/bash
 mode= concurrency= url= ca=
 while (( $# )); do
@@ -297,11 +325,12 @@ while (( $# )); do
     esac
     shift 2
 done
-[[ "$url" == https://* && -s "$ca" ]] || exit 99
+[[ "$url" == https://* ]] || exit 99
+[[ -s "$ca" || ( "${BENCHMARK_ORIGIN:-}" == cluster && "$ca" == /work/gateway-ca.crt ) ]] || exit 99
 echo "phase $mode $concurrency" >>"$MOCK_CALLS"
 printf '{"errors":0,"mode":"%s","concurrency":%s}\n' "$mode" "$concurrency"
 BENCH
-chmod +x "$3"
+chmod +x "$2"
 MOCK
 chmod +x "$temporary/bin/go"
 export MOCK_MODE=benchmark
@@ -316,4 +345,17 @@ CONCURRENCY_LEVELS='8 32' REPETITIONS=3 SECONDS_PER_PHASE=10 \
 printf 'phase round-robin 8\nphase least-request 8\nphase load-aware 8\nphase least-request 8\nphase load-aware 8\nphase round-robin 8\nphase load-aware 8\nphase round-robin 8\nphase least-request 8\nphase round-robin 32\nphase least-request 32\nphase load-aware 32\nphase least-request 32\nphase load-aware 32\nphase round-robin 32\nphase load-aware 32\nphase round-robin 32\nphase least-request 32\n' >"$temporary/expected-phases"
 grep '^phase ' "$MOCK_CALLS" >"$temporary/actual-phases"
 diff "$temporary/expected-phases" "$temporary/actual-phases"
+: >"$MOCK_CALLS"
+export MOCK_BENCH_BINARY="$temporary/sample/out/bench"
+BENCHMARK_ORIGIN=cluster CONCURRENCY_LEVELS=8 REPETITIONS=1 SECONDS_PER_PHASE=10 \
+    bash "$temporary/sample/scripts/benchmark.sh" >"$temporary/stdout"
+[[ "$(grep -c '^phase ' "$MOCK_CALLS")" == 3 ]]
+grep -q 'get node fixture-system' "$MOCK_CALLS"
+grep -q 'delete pod benchmark-client' "$MOCK_CALLS"
+if grep -q 'get secret demo-auth' "$MOCK_CALLS"; then
+    echo "Cluster client unnecessarily fetched the bearer token locally." >&2; exit 1
+fi
+MOCK_CLIENT_BACKEND=true BENCHMARK_ORIGIN=cluster CONCURRENCY_LEVELS=8 REPETITIONS=1 \
+    expect_failure bash "$temporary/sample/scripts/benchmark.sh"
+grep -q 'never a backend node' "$temporary/stderr"
 echo "Bash safety fixtures passed: advisory preflight, automatic grant, actual rejection cleanup, cost/preview guards and authentication failures."

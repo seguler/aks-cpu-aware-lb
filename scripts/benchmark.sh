@@ -8,6 +8,10 @@ REPETITIONS="${REPETITIONS:-3}"
 SECONDS_PER_PHASE="${SECONDS_PER_PHASE:-90}"
 CONCURRENCY="${CONCURRENCY:-32}"
 CONCURRENCY_LEVELS="${CONCURRENCY_LEVELS:-$CONCURRENCY}"
+BENCHMARK_ORIGIN="${BENCHMARK_ORIGIN:-local}"
+[[ "$BENCHMARK_ORIGIN" == local || "$BENCHMARK_ORIGIN" == cluster ]] || {
+    echo "BENCHMARK_ORIGIN must be local or cluster." >&2; exit 2;
+}
 for tool in kubectl jq go; do
     command -v "$tool" >/dev/null || { echo "Missing required tool: $tool" >&2; exit 2; }
 done
@@ -35,8 +39,10 @@ url="$(kc get gateway demo -n cpu-aware -o json | jq -er '.status.addresses[0].v
 url="https://$url/work"
 CA_FILE="${CA_FILE:-$ROOT/out/gateway-ca.crt}"
 [[ -s "$CA_FILE" ]] || { echo "Missing trusted Gateway certificate: set CA_FILE." >&2; exit 2; }
-DEMO_TOKEN="$(kc get secret demo-auth -n cpu-aware -o json | jq -er '.data.token | @base64d')"
-export DEMO_TOKEN
+if [[ "$BENCHMARK_ORIGIN" == local ]]; then
+    DEMO_TOKEN="$(kc get secret demo-auth -n cpu-aware -o json | jq -er '.data.token | @base64d')"
+    export DEMO_TOKEN
+fi
 restore_policy() {
     local status=$?
     trap - EXIT
@@ -45,11 +51,25 @@ restore_policy() {
         echo "Failed to restore load-aware policy; restore it manually." >&2
         status=1
     fi
+    if [[ "$BENCHMARK_ORIGIN" == cluster ]] &&
+        ! kc delete pod benchmark-client -n cpu-aware --ignore-not-found --wait=false; then
+        echo "Could not remove the temporary benchmark client." >&2
+        status=1
+    fi
     exit "$status"
 }
 trap restore_policy EXIT
 mkdir -p "$ROOT/out" "$ROOT/results"
-(cd "$ROOT" && go build -o out/bench ./cmd/bench)
+if [[ "$BENCHMARK_ORIGIN" == cluster ]]; then
+    # shellcheck source=scripts/cluster-client.sh
+    source "$ROOT/scripts/cluster-client.sh"
+    prepare_cluster_client "$CA_FILE"
+    runner=(run_cluster_client)
+    CA_FILE=/work/gateway-ca.crt
+else
+    (cd "$ROOT" && go build -buildvcs=false -o out/bench ./cmd/bench)
+    runner=("$ROOT/out/bench")
+fi
 wait_policy() {
     for ((attempt=0; attempt<60; attempt++)); do
         if kc get backendloadbalancingpolicy demo -n cpu-aware -o json | jq -e '
@@ -77,7 +97,7 @@ for level in "${concurrency_levels[@]}"; do
             wait_policy
             file="$ROOT/results/$mode-$trial.json"
             if (( ${#concurrency_levels[@]} > 1 )); then file="$ROOT/results/$mode-$trial-c$CONCURRENCY.json"; fi
-            "$ROOT/out/bench" -url "$url" -ca-file "$CA_FILE" -mode "$mode" -duration "${SECONDS_PER_PHASE}s" \
+            "${runner[@]}" -url "$url" -ca-file "$CA_FILE" -mode "$mode" -duration "${SECONDS_PER_PHASE}s" \
                 -warmup 60s -concurrency "$CONCURRENCY" >"$file"
             if jq -e '.errors > 0' "$file" >/dev/null; then
                 echo "Requests failed in this phase; inspect counts before claiming routing/performance improvement." >&2
