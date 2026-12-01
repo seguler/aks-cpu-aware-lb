@@ -50,6 +50,14 @@ for (const file of files('k8s').filter(f => f.endsWith('.yaml'))) {
     }
     if (!validate(value)) throw new Error(`${file}: ${JSON.stringify(validate.errors)}`);
     checked++;
+    if (value.kind === 'BackendLoadBalancingPolicy') {
+      for (const strategy of ['round-robin', 'least-request']) {
+        const variant = structuredClone(value);
+        variant.spec.loadBalancing = { strategy };
+        if (!validate(variant)) throw new Error(`${strategy}: ${JSON.stringify(validate.errors)}`);
+        checked++;
+      }
+    }
   }
 }
 console.log(`Validated ${checked} custom resources against released Microsoft schemas (CEL not evaluated).`);

@@ -39,6 +39,18 @@ round robin. CPU alone does not encode clock speed; rate relative to utilization
 provides a capacity signal, not instantaneous least-CPU scheduling.
 [Telemetry, timing and safety details](docs/deployment.md#telemetry-and-safety).
 
+**Simpler alternative: native `least-request` requires no backend ORCA headers.**
+It selects the less-busy of two candidate endpoints using each gateway proxy's
+own in-flight requests, not global request counts or node CPU. It can adapt to
+different response times without instrumenting your app, but still needs backend
+admission limits (this sample rejects work above 32 in flight per pod).
+To select it on a deployed sample:
+
+```bash
+kubectl patch backendloadbalancingpolicy demo -n cpu-aware --type=merge \
+  -p '{"spec":{"loadBalancing":{"strategy":"least-request","loadAware":null}}}'
+```
+
 ## Measured: D4s_v3 vs D4s_v6
 
 **Same four vCPUs per backend, same CPU-bound work, three alternating trials per
@@ -81,7 +93,7 @@ bash scripts/deploy.sh --preflight-only
 # Explicit disposable-test alternative only: export AUTH_MODE=local-admin
 bash scripts/deploy.sh --confirm-costs
 export KUBECONFIG="$PWD/out/demo.kubeconfig"
-CONCURRENCY_LEVELS='8 32 64' bash scripts/benchmark.sh  # about 45 minutes
+CONCURRENCY_LEVELS='8 32 64' bash scripts/benchmark.sh  # three strategies, about 68 minutes
 bash scripts/cleanup.sh --confirm-delete
 unset KUBECONFIG
 ```

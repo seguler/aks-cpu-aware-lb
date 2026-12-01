@@ -221,20 +221,25 @@ and policy target `Accepted=True`/`ResolvedRefs=True` at the current generation.
 Expect two ready backend endpoints, one per user node. `kubectl top nodes` is a
 diagnostic; the backend reads NodeMetrics directly.
 
-Benchmarking switches the **same native policy** between round robin and load-aware,
-alternates order across three repetitions, discards 60 seconds warmup per phase,
+Benchmarking switches the **same native policy** between round robin, least-request
+and load-aware, rotates order across three repetitions, discards 60 seconds warmup per phase,
 and measures 90 seconds at 32 concurrent closed-loop clients. It restores
 load-aware with an exit trap. JSON reports per-node/SKU shares, distinct **real** node
 CPU samples, throughput, p50/p95/p99 latency, errors and ORCA emission. Anonymous
 summaries go under ignored `results/`; no gateway addresses, tokens, resource IDs
-or raw node names. Defaults run about 15 minutes.
+or raw node names. Defaults run about 23 minutes.
 Override `REPETITIONS=3`, `SECONDS_PER_PHASE=90` and `CONCURRENCY=32` as environment
 variables; use identical settings for both modes.
-For a bounded saturation ramp, use `CONCURRENCY_LEVELS='8 32 64'` (45 minutes at
+For a bounded saturation ramp, use `CONCURRENCY_LEVELS='8 32 64'` (about 68 minutes at
 the other defaults). Each level runs the same alternating trials; files include
 the client count so phases do not overwrite each other. Compare successful RPS,
 p50/p95/p99 and errors, not traffic share alone. At high concurrency the fixed
 32-request per-backend limit can reject excess work; report those errors.
+Per-node CPU averages deduplicate real NodeMetrics timestamps rather than
+weighting by requests. `overallMeanNodeCpuPercent` is the equal-weight mean of
+the two backend node percentages, or null unless both have CPU samples.
+With equal-core nodes this is also capacity-weighted backend CPU; it excludes
+system-pool nodes. Missing responses/telemetry cannot establish idle CPU.
 
 [Benchmark interpretation, controlled CPU perturbation, and validation status](benchmark.md).
 Without sustained traffic or a capacity/load difference, near-equal shares are

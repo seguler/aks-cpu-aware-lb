@@ -151,12 +151,13 @@ raw Azure diagnostic output are published.
 
 ## A/B methodology
 
-`scripts/benchmark.sh` applies `round-robin` and `load-aware` to the **same Service**.
+`scripts/benchmark.sh` now applies `round-robin`, `least-request` and `load-aware`
+to the **same Service**.
 Do not split traffic between Services or change placement, replicas, request work,
 concurrency, CPU limits or VM SKUs between phases. Verify policy acceptance at its
 current generation. Keep autoscaling off.
 
-Defaults: three trials with alternating order, 60 seconds warmup then 90 seconds
+Defaults: three trials with rotating order (RR/LR/LA, LR/LA/RR, LA/RR/LR), 60 seconds warmup then 90 seconds
 measurement per mode, 32 concurrent persistent-connection clients. The backend
 performs 200,000 dependent SHA-256 iterations per authorized request. Fixed work
 exposes CPU throughput differences without a client-supplied CPU knob.
@@ -185,7 +186,7 @@ export LARGE_SKU=Standard_D4s_v6
 CONCURRENCY_LEVELS='8 32 64' bash scripts/benchmark.sh
 ```
 
-Each level runs three alternating-order pairs, about 45 minutes total. Compare
+Each level runs three rotating-order triples, about 68 minutes total. Compare
 successful RPS, p50/p95/p99 and errors at each level, then the **highest observed
 sustained RPS among tested levels**, not a theoretical maximum or just request
 shares. Low-concurrency phases may be client/network limited; high concurrency can

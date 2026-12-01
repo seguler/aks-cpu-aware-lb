@@ -16,6 +16,24 @@ import (
 	"time"
 )
 
+func TestOverallCPUIsNodeWeightedAndRequiresBothBackends(t *testing.T) {
+	nodes := map[string]*aggregate{
+		"node-1": {CPU: 90, CPUSamples: 2, Requests: 1},
+		"node-2": {CPU: 10, CPUSamples: 3, Requests: 999},
+	}
+	if mean := completeMeanCPU(nodes); mean == nil || *mean != 50 {
+		t.Fatal("overall CPU must average nodes, not requests or sample counts")
+	}
+	nodes["node-1"].CPUSamples = 0
+	if completeMeanCPU(nodes) != nil {
+		t.Fatal("missing telemetry must not be reported as zero CPU")
+	}
+	delete(nodes, "node-1")
+	if completeMeanCPU(nodes) != nil {
+		t.Fatal("an unobserved backend must not disappear from the overall CPU denominator")
+	}
+}
+
 func TestHarnessAggregationAndSanitization(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer test-only" {

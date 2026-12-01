@@ -65,11 +65,12 @@ wait_policy() {
 for level in "${concurrency_levels[@]}"; do
     CONCURRENCY=$((10#$level))
     for ((trial=1; trial<=REPETITIONS; trial++)); do
-        modes=(round-robin load-aware)
-        (( trial % 2 == 0 )) && modes=(load-aware round-robin)
+        strategies=(round-robin least-request load-aware)
+        offset=$(((trial - 1) % ${#strategies[@]}))
+        modes=("${strategies[@]:offset}" "${strategies[@]:0:offset}")
         for mode in "${modes[@]}"; do
-            if [[ "$mode" == round-robin ]]; then
-                sed -e 's/strategy: load-aware/strategy: round-robin/' -e '/^    loadAware:/,$d' "$ROOT/k8s/policy.yaml" | kc apply -f -
+            if [[ "$mode" != load-aware ]]; then
+                sed -e "s/strategy: load-aware/strategy: $mode/" -e '/^    loadAware:/,$d' "$ROOT/k8s/policy.yaml" | kc apply -f -
             else
                 kc apply -f "$ROOT/k8s/policy.yaml"
             fi

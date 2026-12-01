@@ -303,10 +303,10 @@ for levels in '32 8' '0' '129' '1 2 3 4 5'; do
     grep -q 'increasing CONCURRENCY_LEVELS' "$temporary/stderr"
 done
 : >"$MOCK_CALLS"
-CONCURRENCY_LEVELS='8 32' REPETITIONS=2 SECONDS_PER_PHASE=10 \
+CONCURRENCY_LEVELS='8 32' REPETITIONS=3 SECONDS_PER_PHASE=10 \
     bash "$temporary/sample/scripts/benchmark.sh" >"$temporary/stdout"
-[[ "$(find "$temporary/sample/results" -name '*.json' | wc -l)" == 8 ]]
-printf 'phase round-robin 8\nphase load-aware 8\nphase load-aware 8\nphase round-robin 8\nphase round-robin 32\nphase load-aware 32\nphase load-aware 32\nphase round-robin 32\n' >"$temporary/expected-phases"
+[[ "$(find "$temporary/sample/results" -name '*.json' | wc -l)" == 18 ]]
+printf 'phase round-robin 8\nphase least-request 8\nphase load-aware 8\nphase least-request 8\nphase load-aware 8\nphase round-robin 8\nphase load-aware 8\nphase round-robin 8\nphase least-request 8\nphase round-robin 32\nphase least-request 32\nphase load-aware 32\nphase least-request 32\nphase load-aware 32\nphase round-robin 32\nphase load-aware 32\nphase round-robin 32\nphase least-request 32\n' >"$temporary/expected-phases"
 grep '^phase ' "$MOCK_CALLS" >"$temporary/actual-phases"
 diff "$temporary/expected-phases" "$temporary/actual-phases"
 echo "Bash safety fixtures passed: advisory preflight, automatic grant, actual rejection cleanup, cost/preview guards and authentication failures."

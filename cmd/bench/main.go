@@ -47,6 +47,23 @@ type result struct {
 	Nodes             map[string]*aggregate `json:"nodes"`
 	GatewayHeaders    int                   `json:"unexpectedOrcaHeaders"`
 	LatencyPopulation string                `json:"latencyPopulation"`
+	OverallCPU        *float64              `json:"overallMeanNodeCpuPercent"`
+}
+
+func completeMeanCPU(nodes map[string]*aggregate) *float64 {
+	// This sample has two backends. Missing telemetry is unknown, never zero CPU.
+	if len(nodes) != 2 {
+		return nil
+	}
+	total := 0.0
+	for _, node := range nodes {
+		if node.CPUSamples == 0 {
+			return nil
+		}
+		total += node.CPU
+	}
+	mean := total / 2
+	return &mean
 }
 
 func validateEndpoint(endpoint string, insecureDemo bool) error {
@@ -174,6 +191,7 @@ func run(endpoint, token, mode string, duration time.Duration, concurrency int, 
 		sanitized[fmt.Sprintf("node-%d", i+1)] = a
 	}
 	output.Nodes = sanitized
+	output.OverallCPU = completeMeanCPU(sanitized)
 	return output
 }
 
