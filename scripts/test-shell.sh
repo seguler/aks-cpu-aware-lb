@@ -135,6 +135,9 @@ if grep -q '/permissions?' "$MOCK_CALLS"; then
 fi
 BACKEND_IMAGE=ghcr.io/fixture/backend:latest expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
 grep -q 'pinned by SHA256 digest' "$temporary/stderr"
+for addresses in '0.0.0.0/0' '*' '192.0.2.1 999.0.0.1' ' ' $'192.0.2.1\n198.51.100.2'; do
+    OPERATOR_IPV4S="$addresses" expect_failure bash "$ROOT/scripts/deploy.sh" --preflight-only
+done
 export MOCK_MODE=allow
 bash "$ROOT/scripts/deploy.sh" --preflight-only >"$temporary/stdout"
 grep -q 'No resources created' "$temporary/stdout"
@@ -264,6 +267,10 @@ grep -q 'get gateway,httproute,applicationloadbalancer,backendloadbalancingpolic
 grep -q 'logs -n kube-system deployment/alb-controller --all-pods=true' "$MOCK_CALLS"
 grep -q secret-created-without-annotation "$MOCK_CALLS"
 grep -q 'network nsg rule create .*--source-address-prefixes 192.0.2.1/32 .*443' "$MOCK_CALLS"
+: >"$MOCK_CALLS"
+TMPDIR="$temporary" AUTH_MODE=local-admin OPERATOR_IPV4S='192.0.2.1 198.51.100.2' \
+    expect_failure bash "$ROOT/scripts/deploy.sh" --confirm-costs
+grep -q 'network nsg rule create .*--source-address-prefixes 192.0.2.1/32 198.51.100.2/32 .*443' "$MOCK_CALLS"
 if find "$temporary" -name key.pem | grep -q .; then
     echo "Temporary TLS key survived deployment exit." >&2; exit 1
 fi

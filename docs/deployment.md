@@ -288,7 +288,13 @@ association is created: allow your public IPv4 `/32` on 443, retain the
 AzureLoadBalancer health path, deny other sources on 80/443, and leave outbound
 defaults untouched. Set `OPERATOR_IPV4` explicitly for your egress/NAT address;
 otherwise `curl -4 https://api.ipify.org` discovers it (that service sees your
-public source address). Run the benchmark from the same egress IP. This relies
+public source address). Run the benchmark from the same egress IP. For an operator
+network with multiple known NAT egress addresses, set a **space-separated**
+`OPERATOR_IPV4S` list instead; it takes precedence and allows only those individual
+`/32` addresses, never CIDR ranges. IP-reflector services can observe different
+addresses on destination-dependent NAT networks, so automatic discovery is not
+proof of the source IP used to reach AGC. Confirm your network's egress addresses;
+do not open the listener to the internet to resolve a connection timeout. This relies
 on the [documented NSG enforcement for associations created on/after April 23, 2026](https://learn.microsoft.com/azure/application-gateway/for-containers/application-gateway-for-containers-components#network-security-groups-on-the-association-subnet);
 older associations always allow 80/443 and are not an equivalent security boundary.
 The script refuses to replace an unexpected existing association NSG.

@@ -1,5 +1,9 @@
 # Benchmark results
 
+The published measurements below compare round robin and load-aware. The harness
+also supports native least-request, but no live least-request measurements have
+been collected for this dataset; CPU additions come from preserved real samples.
+
 ## HTTPS smoke validation
 
 The hardened sample passed a separate short live test on November 30, 2026:
@@ -48,7 +52,8 @@ percentiles**, not pooled request percentiles; latency includes returned HTTP er
 Error rates use errors / (successful requests + errors). All 18 phases, per-node
 CPU measurements and exact image/source revision are in
 [sanitized JSON](generation-benchmark-results.json). Rebuild the committed graph
-with `python3 scripts/render-benchmark-chart.py` from the repository root.
+with `python3 scripts/render-benchmark-chart.py docs/generation-benchmark-results.json docs/generation-throughput.svg`
+from the repository root.
 
 **Historical latency caveat:** the published tables/JSON were collected before
 the harness was corrected to exclude errors from latency percentiles. Fast 503s
@@ -57,6 +62,22 @@ not per-request timings/statuses, were retained, so success-only percentiles can
 be reconstructed. Values are preserved, not fabricated or retroactively corrected.
 New output marks `latencyPopulation: "successful-responses"` and measures only
 successful response latency. These historical runs also predate HTTPS/IP filtering.
+
+CPU averages derived from the preserved real per-node measurements:
+
+| Clients | Strategy | v3 CPU | v6 CPU | Overall mean node CPU |
+|---|---|---:|---:|---:|
+| 8 | Round robin | 86.41% | 19.50% | 52.96% |
+| 8 | Load aware | 48.57% | 48.63% | 48.60% |
+| 32 | Round robin | 75.46% | 32.86% | 54.16% |
+| 32 | Load aware | 52.69% | 46.23% | 49.46% |
+| 64 | Round robin | 59.16% | 85.48% | 72.32% |
+| 64 | Load aware | 71.65% | 88.41% | 80.03% |
+
+These are averages of per-phase node CPU means, not request-weighted values.
+At 64 clients load-aware used **more**, not less, average CPU. Better balance
+or higher utilization is not automatically lower CPU cost per request; the
+closed-loop strategies also completed different amounts of work.
 
 The November 30, 2026 run used **West US 2, AKS 1.36.5, ALB Controller 1.11.7**,
 one D4s_v3 and one D4s_v6 backend (four vCPUs each), plus two D4s_v5 system nodes.
@@ -132,6 +153,12 @@ A/B share differences support this limited routing result, not a fully isolated
 controller-weight calculation. The recommended Entra + Azure RBAC installer path
 was not successfully validated in this environment.
 
+Across those three trials, mean CPU was **91.82% / 45.16%** on D2s_v5 / D4s_v5
+for round robin and **66.92% / 67.61%** for load aware. The equal-node overall
+means were **68.49% / 67.26%** respectively; these are not capacity-weighted
+totals because the two nodes had different core counts. Derived phase/summary
+CPU fields are included in the original JSON without changing its measurements.
+
 ### Deployment scope
 
 Recorded tests used explicitly authorized disposable local-admin authentication,
@@ -172,6 +199,16 @@ for successful responses and exclude requests cancelled at the planned phase bou
 successful RPS uses actual elapsed time. Client/network saturation can mask capacity
 differences. Each pod rejects work with 503 once 32 requests are in flight, bounding
 queueing/CPU pressure; see [tuning and credential rotation](deployment.md#telemetry-and-safety).
+
+For CPU, first deduplicate NodeMetrics timestamps within each node/phase. Summary
+CPU is the unweighted average of three phase means per SKU, then the equal-weight
+mean of the two backend nodes for overall CPU; it excludes system-pool nodes.
+With equal four-vCPU nodes, this also equals capacity-weighted backend utilization.
+Missing node observations are unknown, not idle/zero; overall CPU is null without
+both nodes. These are sparse, one-minute averaged samples observed via responses,
+not synchronized per-request or continuous VM telemetry.
+Compare CPU **alongside successful RPS, latency and errors**: lower utilization
+while doing less work is not evidence of better CPU efficiency.
 
 ## Throughput across CPU generations
 

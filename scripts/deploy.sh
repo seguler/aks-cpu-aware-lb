@@ -74,13 +74,24 @@ if [[ "$AUTH_MODE" == entra-rbac ]]; then tools+=(kubelogin); fi
 for tool in "${tools[@]}"; do
     command -v "$tool" >/dev/null || { echo "Missing required Linux tool: $tool" >&2; exit 2; }
 done
-OPERATOR_IPV4="${OPERATOR_IPV4:-$(curl -4 --fail --silent --show-error --max-time 10 https://api.ipify.org)}"
-[[ "$OPERATOR_IPV4" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || {
-    echo "Set OPERATOR_IPV4 to the benchmark operator's public IPv4 address." >&2; exit 2;
+OPERATOR_IPV4S="${OPERATOR_IPV4S:-${OPERATOR_IPV4:-$(curl -4 --fail --silent --show-error --max-time 10 https://api.ipify.org)}}"
+[[ "$OPERATOR_IPV4S" != *$'\n'* && "$OPERATOR_IPV4S" != *$'\r'* ]] || {
+    echo "Use a space-separated OPERATOR_IPV4S list of operator IPv4 addresses." >&2; exit 2;
 }
-IFS=. read -r -a octets <<<"$OPERATOR_IPV4"
-for octet in "${octets[@]}"; do
-    (( 10#$octet <= 255 )) || { echo "Invalid OPERATOR_IPV4." >&2; exit 2; }
+read -r -a operator_addresses <<<"$OPERATOR_IPV4S"
+(( ${#operator_addresses[@]} > 0 )) || {
+    echo "Set OPERATOR_IPV4 or OPERATOR_IPV4S to the operator's public IPv4 addresses." >&2; exit 2;
+}
+operator_prefixes=()
+for address in "${operator_addresses[@]}"; do
+    [[ "$address" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || {
+        echo "Invalid operator IPv4 address; CIDR ranges and wildcards are not accepted." >&2; exit 2;
+    }
+    IFS=. read -r -a octets <<<"$address"
+    for octet in "${octets[@]}"; do
+        (( 10#$octet <= 255 )) || { echo "Invalid operator IPv4 address." >&2; exit 2; }
+    done
+    operator_prefixes+=("$address/32")
 done
 azc() { az "$@" --subscription "$SUBSCRIPTION" --only-show-errors; }
 kc() { kubectl --kubeconfig "$KUBECONFIG" "$@"; }
@@ -276,7 +287,7 @@ existing_nsg="$(azc network vnet subnet show --ids "$subnet" --query networkSecu
 nsg="$(azc network nsg create -g "$RESOURCE_GROUP" -n cpu-demo-ingress --location "$LOCATION" --query NewNSG.id -o tsv)"
 azc network nsg rule create -g "$RESOURCE_GROUP" --nsg-name cpu-demo-ingress -n OperatorHTTPS \
     --priority 100 --access Allow --direction Inbound --protocol Tcp \
-    --source-address-prefixes "$OPERATOR_IPV4/32" --destination-port-ranges 443 -o none
+    --source-address-prefixes "${operator_prefixes[@]}" --destination-port-ranges 443 -o none
 azc network nsg rule create -g "$RESOURCE_GROUP" --nsg-name cpu-demo-ingress -n AzureHealth \
     --priority 110 --access Allow --direction Inbound --protocol '*' \
     --source-address-prefixes AzureLoadBalancer --destination-port-ranges '*' -o none
@@ -304,6 +315,9 @@ for ((attempt=0; attempt<60; attempt++)); do
     fi
     sleep 5
 done
-"$tls_ready" || { echo "Verified Gateway TLS did not converge." >&2; exit 1; }
+"$tls_ready" || {
+    echo "Verified Gateway TLS did not converge. Confirm the operator /32 allowlist matches AGC-bound NAT egress; Gateway Programmed alone does not establish client connectivity." >&2
+    exit 1
+}
 kc get gateway,httproute,backendloadbalancingpolicy -n cpu-aware
 echo "Deployment ready. Verify current-generation route/policy conditions before benchmarking."

@@ -57,7 +57,19 @@
       "medianPhaseP99Milliseconds": 351.945,
       "v6SharePercent": 50.05659497969239,
       "orcaEmissionPercent": 100.0,
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "http503Errors": 0,
+      "meanNodeCpuPercentBySku": {
+        "Standard_D4s_v3": 86.41417588055556,
+        "Standard_D4s_v6": 19.497172791666667
+      },
+      "overallMeanNodeCpuPercent": 52.955674336111116,
+      "cpuCompletePhases": 3,
+      "phases": 3,
+      "successfulSharePercentBySku": {
+        "Standard_D4s_v3": 49.94340502030761,
+        "Standard_D4s_v6": 50.05659497969239
+      }
     },
     {
       "concurrency": 8,
@@ -71,7 +83,19 @@
       "medianPhaseP99Milliseconds": 266.117,
       "v6SharePercent": 94.62182803646218,
       "orcaEmissionPercent": 100.0,
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "http503Errors": 0,
+      "meanNodeCpuPercentBySku": {
+        "Standard_D4s_v3": 48.56909835555555,
+        "Standard_D4s_v6": 48.633375704166674
+      },
+      "overallMeanNodeCpuPercent": 48.60123702986111,
+      "cpuCompletePhases": 3,
+      "phases": 3,
+      "successfulSharePercentBySku": {
+        "Standard_D4s_v3": 5.378171963537818,
+        "Standard_D4s_v6": 94.62182803646218
+      }
     },
     {
       "concurrency": 32,
@@ -85,7 +109,19 @@
       "medianPhaseP99Milliseconds": 1426.654,
       "v6SharePercent": 68.4246676151695,
       "orcaEmissionPercent": 100.0,
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "http503Errors": 43,
+      "meanNodeCpuPercentBySku": {
+        "Standard_D4s_v3": 75.46284165694445,
+        "Standard_D4s_v6": 32.86143296111111
+      },
+      "overallMeanNodeCpuPercent": 54.16213730902778,
+      "cpuCompletePhases": 3,
+      "phases": 3,
+      "successfulSharePercentBySku": {
+        "Standard_D4s_v3": 31.575332384830496,
+        "Standard_D4s_v6": 68.4246676151695
+      }
     },
     {
       "concurrency": 32,
@@ -99,7 +135,19 @@
       "medianPhaseP99Milliseconds": 1259.599,
       "v6SharePercent": 94.10088743577768,
       "orcaEmissionPercent": 100.0,
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "http503Errors": 4,
+      "meanNodeCpuPercentBySku": {
+        "Standard_D4s_v3": 52.694326665277785,
+        "Standard_D4s_v6": 46.230187865277784
+      },
+      "overallMeanNodeCpuPercent": 49.46225726527778,
+      "cpuCompletePhases": 3,
+      "phases": 3,
+      "successfulSharePercentBySku": {
+        "Standard_D4s_v3": 5.899112564222326,
+        "Standard_D4s_v6": 94.10088743577768
+      }
     },
     {
       "concurrency": 64,
@@ -113,7 +161,19 @@
       "medianPhaseP99Milliseconds": 1357.258,
       "v6SharePercent": 93.3804682527395,
       "orcaEmissionPercent": 100.0,
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "http503Errors": 6925,
+      "meanNodeCpuPercentBySku": {
+        "Standard_D4s_v3": 59.15818347916667,
+        "Standard_D4s_v6": 85.47761568055556
+      },
+      "overallMeanNodeCpuPercent": 72.31789957986112,
+      "cpuCompletePhases": 3,
+      "phases": 3,
+      "successfulSharePercentBySku": {
+        "Standard_D4s_v3": 6.619531747260498,
+        "Standard_D4s_v6": 93.3804682527395
+      }
     },
     {
       "concurrency": 64,
@@ -127,7 +187,19 @@
       "medianPhaseP99Milliseconds": 1371.361,
       "v6SharePercent": 88.6736897206046,
       "orcaEmissionPercent": 100.0,
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "http503Errors": 1971,
+      "meanNodeCpuPercentBySku": {
+        "Standard_D4s_v3": 71.65250502361111,
+        "Standard_D4s_v6": 88.41330835416667
+      },
+      "overallMeanNodeCpuPercent": 80.03290668888889,
+      "cpuCompletePhases": 3,
+      "phases": 3,
+      "successfulSharePercentBySku": {
+        "Standard_D4s_v3": 11.326310279395406,
+        "Standard_D4s_v6": 88.6736897206046
+      }
     }
   ],
   "phases": [
@@ -162,7 +234,8 @@
           "orcaEmittedRequests": 2526
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 51.6241505125
     },
     {
       "sequence": 2,
@@ -195,7 +268,8 @@
           "orcaEmittedRequests": 1535
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 49.3821209125
     },
     {
       "sequence": 3,
@@ -228,7 +302,8 @@
           "orcaEmittedRequests": 131
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 45.523692643749996
     },
     {
       "sequence": 4,
@@ -261,7 +336,8 @@
           "orcaEmittedRequests": 2527
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 53.30441360416667
     },
     {
       "sequence": 5,
@@ -294,7 +370,8 @@
           "orcaEmittedRequests": 2448
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 53.93845889166667
     },
     {
       "sequence": 6,
@@ -327,7 +404,8 @@
           "orcaEmittedRequests": 517
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 50.897897533333335
     },
     {
       "sequence": 7,
@@ -362,7 +440,8 @@
           "orcaEmittedRequests": 1944
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 52.9329108125
     },
     {
       "sequence": 8,
@@ -395,7 +474,8 @@
           "orcaEmittedRequests": 588
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 54.050055945833336
     },
     {
       "sequence": 9,
@@ -430,7 +510,8 @@
           "orcaEmittedRequests": 1084
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 52.97355850625
     },
     {
       "sequence": 10,
@@ -465,7 +546,8 @@
           "orcaEmittedRequests": 2486
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 54.67438635833334
     },
     {
       "sequence": 11,
@@ -500,7 +582,8 @@
           "orcaEmittedRequests": 2006
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 54.879114756250004
     },
     {
       "sequence": 12,
@@ -533,7 +616,8 @@
           "orcaEmittedRequests": 854
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 41.363157343750004
     },
     {
       "sequence": 13,
@@ -568,7 +652,8 @@
           "orcaEmittedRequests": 165
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 59.43735031458334
     },
     {
       "sequence": 14,
@@ -603,7 +688,8 @@
           "orcaEmittedRequests": 2447
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 69.515260375
     },
     {
       "sequence": 15,
@@ -638,7 +724,8 @@
           "orcaEmittedRequests": 2002
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 87.07101959166667
     },
     {
       "sequence": 16,
@@ -673,7 +760,8 @@
           "orcaEmittedRequests": 1934
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 69.48744725
     },
     {
       "sequence": 17,
@@ -708,7 +796,8 @@
           "orcaEmittedRequests": 1749
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 88.02890117500002
     },
     {
       "sequence": 18,
@@ -743,7 +832,10 @@
           "orcaEmittedRequests": 2475
         }
       },
-      "unexpectedOrcaHeaders": 0
+      "unexpectedOrcaHeaders": 0,
+      "overallMeanNodeCpuPercent": 83.51244009999999
     }
-  ]
+  ],
+  "cpuMeanDefinition": "Per-node mean deduplicates real NodeMetrics timestamps within each phase; per-SKU summary averages phase means equally, not by requests or sample counts. Overall CPU is the equal-weight mean of the two backend node percentages, not system-pool CPU; it is capacity-weighted only when both backends have equal vCPUs. Missing node telemetry yields null, not zero. Samples are observed through responses.",
+  "latencyPopulation": "historical-all-completed-attempts-including-errors"
 }

@@ -55,7 +55,8 @@ kubectl patch backendloadbalancingpolicy demo -n cpu-aware --type=merge \
 
 **Same four vCPUs per backend, same CPU-bound work, three alternating trials per
 client level.** At 8 clients, load-aware delivered **150.33 vs 55.63 successful
-RPS (2.70x)** with no errors in either mode.
+RPS (2.70x)** with no errors in either mode. This historical dataset does not
+include least-request.
 
 ![Successful requests per second by client concurrency, round robin versus load-aware](docs/generation-throughput.svg)
 
@@ -64,6 +65,19 @@ RPS (2.70x)** with no errors in either mode.
 | 8 | 351.9 / 266.1 | 0 / 0 |
 | 32 | 1426.7 / 1259.6 | 43 (0.21%) / 4 (0.009%) |
 | 64 | 1357.3 / 1371.4 | 6925 (10.64%) / 1971 (3.12%) |
+
+| Clients | Strategy | Average v3 CPU | Average v6 CPU | Overall mean node CPU |
+|---|---|---:|---:|---:|
+| 8 | Round robin | 86.41% | 19.50% | 52.96% |
+| 8 | Load-aware | 48.57% | 48.63% | 48.60% |
+| 32 | Round robin | 75.46% | 32.86% | 54.16% |
+| 32 | Load-aware | 52.69% | 46.23% | 49.46% |
+| 64 | Round robin | 59.16% | 85.48% | 72.32% |
+| 64 | Load-aware | 71.65% | 88.41% | 80.03% |
+
+CPU averages use each node's per-phase mean equally, not request counts.
+Load-aware balanced CPU at low load but used **more overall CPU at 64 clients**;
+lower CPU alone is not efficiency when completed throughput differs.
 
 RPS aggregates three phases; historical p99 includes failed requests and is the
 median of per-phase percentiles (new runs measure success latency only). At the highest
@@ -103,7 +117,8 @@ must authorize the cluster-scoped user grant. The optional local-admin mode is
 test-only and must be permitted by policy. Allow 20-45 minutes for deployment.
 Set an independent cleanup timer; resources bill until deleted, including on failure.
 The frontend is **HTTPS-only**, restricted by NSG to your public IPv4 address
-(`OPERATOR_IPV4`, otherwise discovered at deploy time). The benchmark trusts the
+(`OPERATOR_IPV4`, otherwise discovered at deploy time; explicit `OPERATOR_IPV4S`
+supports a known multi-address operator NAT). The benchmark trusts the
 per-deploy certificate in `out/gateway-ca.crt`; never use `curl -k`.
 Production needs managed certificates and proper identity.
 
